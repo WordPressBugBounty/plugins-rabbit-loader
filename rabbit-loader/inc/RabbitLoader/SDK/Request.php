@@ -20,6 +20,10 @@ class Request
     private $meMode = false;
     private $rlTest = false;
     private $platform = [];
+    private $footerAdded = false;
+    private $htmlResponse = false;
+    private $ampResponse = false;
+    private $warmupBuffer = '';
 
     const EC429 = ['BQE', 'EC224', 'EC230', 'EC232'];
 
@@ -312,7 +316,7 @@ class Request
     /**
      * Saves buffer and append footer to all requests
      */
-    public function addFooter($buffer)
+    public function addFooter($buffer, $phase = PHP_OUTPUT_HANDLER_FINAL)
     {
         $code = http_response_code();
         if ($code != 200) {
@@ -320,11 +324,6 @@ class Request
         }
 
         $validBuffer = is_string($buffer);
-        if ($this->debug) {
-            $bufferLen = $validBuffer ? strlen($buffer) : 0;
-            $level = ob_get_level();
-            Util::sendHeader("x-rl-buffer: LN:$bufferLen LV:$level", false);
-        }
 
         if ($validBuffer) {
             try {
@@ -337,38 +336,80 @@ class Request
                 $contentType = NULL;
                 foreach ($headersList as $h) {
                     $p = explode(':', $h, 2);
+                    if (count($p) !== 2) {
+                        continue;
+                    }
                     $headers[trim($p[0])] = [trim($p[1])];
                     if (strcasecmp(trim($p[0]), 'content-type') === 0) {
-                        $contentType = $p[1];
-                    }
-                }
-                $isHtml = ($contentType && stripos($contentType, 'text/html') !== false);
-                $isAmp = preg_match("/<html.*?\s(amp|⚡)(\s|=|>)/", $buffer);
-
-                if ($isHtml && !$isAmp) {
-                    $this->appendFooter($buffer);
-                    if ($this->isWarmup && !$this->ignoreWrite) {
-                        $this->cacheFile->save(Cache::TTL_SHORT, $buffer, $headers);
-                        $this->refresh($this->requestURL, true);
+                        $contentType = trim($p[1]);
                     }
                 }
 
                 if ($this->debug) {
-                    Util::sendHeader("x-rl-page: H:$isHtml A:$isAmp", false);
+                    error_log('RabbitLoader output buffer: ' . json_encode([
+                        'length' => strlen($buffer),
+                        'phase' => $phase,
+                        'content_type' => $contentType,
+                        'level' => ob_get_level(),
+                    ]));
+                }
+
+                if (($phase & PHP_OUTPUT_HANDLER_CLEAN) !== 0) {
+                    return $buffer;
+                }
+
+                $isHtml = $this->isHtmlResponse($buffer, $contentType);
+                $isAmp = preg_match("/<html.*?\s(amp|⚡)(\s|=|>)/", $buffer);
+
+                $this->ampResponse = $this->ampResponse || $isAmp;
+
+                if ($isHtml && !$this->ampResponse && !$this->footerAdded) {
+                    $this->footerAdded = $this->appendFooter($buffer);
+                }
+
+                if ($this->isWarmup) {
+                    $this->warmupBuffer .= $buffer;
+                    if (($phase & PHP_OUTPUT_HANDLER_FINAL) !== 0 && !$this->ignoreWrite && $isHtml && !$this->ampResponse) {
+                        $saved = 0;
+                        try {
+                            $saved = $this->cacheFile->save(Cache::TTL_SHORT, $this->warmupBuffer, $headers);
+                        } catch (\Throwable $e) {
+                            if ($this->debug) {
+                                error_log('RabbitLoader short-cache save failed: ' . $e->getMessage());
+                            }
+                        }
+                        if ($saved === 2) {
+                            $this->refresh($this->requestURL, true);
+                        }
+                    }
+                }
+
+                if ($this->debug) {
+                    Util::sendHeader("x-rl-page: H:$isHtml A:$this->ampResponse", false);
                 }
             } catch (\Throwable $e) {
                 if ($this->debug) {
-                    $buffer = $e->getMessage();
+                    error_log('RabbitLoader output buffer failed: ' . $e->getMessage());
                 }
                 Exc::catch($e);
             } catch (\Exception $e) {
                 if ($this->debug) {
-                    $buffer = $e->getMessage();
+                    error_log('RabbitLoader output buffer failed: ' . $e->getMessage());
                 }
                 Exc::catch($e);
             }
         }
         return $buffer;
+    }
+
+    private function isHtmlResponse($buffer, $contentType)
+    {
+        if ($contentType !== NULL) {
+            $this->htmlResponse = stripos($contentType, 'text/html') !== false;
+        } elseif (!$this->htmlResponse) {
+            $this->htmlResponse = preg_match('/<!doctype\s+html\b|<html(?:\s|>)/i', $buffer) === 1;
+        }
+        return $this->htmlResponse;
     }
 
     private function appendFooter(&$buffer)
@@ -378,6 +419,7 @@ class Request
         if ($this->debug) {
             Util::sendHeader("x-rl-footer: $appended", false);
         }
+        return $appended;
     }
 
     public function process()

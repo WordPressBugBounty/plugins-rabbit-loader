@@ -4,7 +4,7 @@ Tags: performance, pagespeed, cache, optimization
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 4.0.2
+Stable tag: 4.0.3
 License: GPLv2 or later
 
 RabbitLoader WordPress connection and performance dashboard.
@@ -23,6 +23,12 @@ Connected navigation:
 The dashboard continues to read the existing RabbitLoader report/overview data.
 
 == Changelog ==
+
+= 4.0.3 =
+* Improve JavaScript injection reliability.
+* Fix incomplete HTML handling during cache warmup.
+* Prevent refresh after failed cache writes.
+* Prevent cache-write exceptions from corrupting page responses.
 
 = 4.0.1 =
 * Remove the Optimization Profile / Rabbit Run / Bunny Hop block.
