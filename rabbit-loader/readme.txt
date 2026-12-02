@@ -1,56 +1,124 @@
-=== RabbitLoader ===
+=== RabbitLoader - WordPress Speed & Performance Optimization ===
 Contributors: yoginetwork
-Tags: performance, pagespeed, cache, optimization
-Requires at least: 6.0
+Tags: image cdn, lazy load, webp, pagespeed, core web vitals
+Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 4.0.3
+Stable tag: 5.0.0
 License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-RabbitLoader WordPress connection and performance dashboard.
+Speed up WordPress with an image CDN, automatic WebP and AVIF delivery, lazy loading, font optimization and PageSpeed Insights reports.
 
 == Description ==
 
-The v6 rebuild keeps the proven v5 connection flow and introduces the redesigned RabbitLoader WordPress admin UI.
+RabbitLoader helps improve WordPress website performance by optimizing image delivery, reducing unnecessary resource loading and improving the visitor experience.
 
-Connected navigation:
-* Dashboard
-* Optimization
-* Usage
-* Settings
-* Help
+RabbitLoader connects your WordPress website to its cloud optimization platform, allowing you to manage website performance and monitor optimization through a centralized dashboard.
 
-The dashboard continues to read the existing RabbitLoader report/overview data.
+= Image CDN and Optimization =
+
+* Deliver images through the RabbitLoader CDN.
+* Automatic WebP and AVIF image delivery.
+* Synchronize WordPress media library images.
+* Reduce image transfer sizes through modern image formats.
+* Deliver images from CDN locations closer to your visitors.
+
+= Lazy Loading =
+
+* Lazy-load images below the fold.
+* Reduce unnecessary initial resource loading.
+* Improve initial page rendering.
+
+= Google Fonts Optimization =
+
+* Optimize Google Fonts loading with font-display swap.
+* Keep text visible while fonts are loading.
+
+= PageSpeed Insights and Core Web Vitals =
+
+* Monitor website performance.
+* View PageSpeed Insights comparisons.
+* Synchronize and monitor individual website pages.
+* Identify opportunities for further performance improvements.
+
+= Centralized Dashboard =
+
+* Monitor image optimization and synchronization.
+* View account and plan usage.
+* Manage website connection settings.
+* Access the RabbitLoader cloud dashboard.
+
+Learn more at https://rabbitloader.com/
+
+== Installation ==
+
+1. Install RabbitLoader from the WordPress plugin directory.
+2. Activate the plugin.
+3. Open RabbitLoader from the WordPress administration menu.
+4. Sign in to your RabbitLoader account or create a new account.
+5. Connect your website and complete the setup.
+
+Existing RabbitLoader users can upgrade while retaining their existing account connection.
+
+== Frequently Asked Questions ==
+
+= Do I need a RabbitLoader account? =
+
+Yes. RabbitLoader connects your website to its cloud-based optimization and CDN services.
+
+= Does RabbitLoader support WebP and AVIF? =
+
+Yes. RabbitLoader supports automatic delivery of images in modern image formats.
+
+= Does RabbitLoader include page caching? =
+
+Version 5.0.0 focuses on image CDN delivery, lazy loading, font optimization and performance monitoring. The previous RabbitLoader page caching engine is no longer included.
+
+= Will I lose my existing RabbitLoader connection after updating? =
+
+Version 5.0.0 includes migration functionality designed to retain existing website connections.
+
+= Where can I manage my website? =
+
+You can manage your website through the WordPress plugin or the RabbitLoader dashboard at https://dashboard.rabbitloader.com/.
+
+= Are all optimization controls currently available? =
+
+Some controls, including Public/Pause, page-level optimization switches and purge controls, are currently interface previews and are not yet operational.
+
+== External Services ==
+
+RabbitLoader connects to its cloud services to provide image synchronization, CDN delivery, account management and performance reporting.
+
+PageSpeed Insights comparisons use Google's PageSpeed Insights service.
 
 == Changelog ==
 
+= 5.0.0 =
+* Rebuilt RabbitLoader WordPress plugin.
+* Introduced the new image CDN with automatic WebP and AVIF delivery.
+* Added image lazy loading and Google Fonts optimization.
+* Redesigned Overview, Pages and Settings interfaces.
+* Added aggregate image reporting and plan usage information.
+* Added independent page synchronization.
+* Added PageSpeed Insights performance comparisons.
+* Updated dashboard integration.
+* Added migration functionality for existing website connections.
+* Removed the legacy page caching and optimization engine.
+
 = 4.0.3 =
-* Improve JavaScript injection reliability.
-* Fix incomplete HTML handling during cache warmup.
-* Prevent refresh after failed cache writes.
-* Prevent cache-write exceptions from corrupting page responses.
+* Improved JavaScript injection reliability.
+* Fixed incomplete HTML handling during cache warmup.
+* Prevented refresh after failed cache writes.
+* Prevented cache-write exceptions from corrupting page responses.
 
 = 4.0.1 =
-* Remove the Optimization Profile / Rabbit Run / Bunny Hop block.
-* Keep Optimization focused on the URL list.
-* Tighten admin spacing, cards and tables using the proven legacy RabbitLoader visual proportions.
-* Use the legacy RabbitLoader Manrope typography and #0076CE primary blue.
+* Improved the WordPress administration interface.
+* Simplified the optimization interface.
+* Improved dashboard navigation and layout.
 
-= 6.0.0 =
-* Keep the working RabbitLoader popup connection and credential storage.
-* Replace placeholder RL branding with RabbitLoader logo treatment.
-* Move primary UI branding from green to RabbitLoader blue.
-* Add five-tab connected admin shell.
-* Keep ME Mode and Purge All Pages on Dashboard.
-* Move optimized URLs to the Optimization tab.
-* Add Rabbit Run / Bunny Hop optimization-profile UI.
-* Show unlimited bandwidth as an all-plan benefit instead of a metered usage card.
-* Add dedicated Usage page and 30-day trend layout.
-* Add Page Rules and Connection sections under Settings.
-* Rebuild Help from the existing RabbitLoader crash-course video set.
-* Mark not-yet-wired runtime controls as non-destructive UI preview controls.
+== Upgrade Notice ==
 
 = 5.0.0 =
-* Connect popup and proof flow.
-* Persist api_token/domain/did.
-* Render connected dashboard from live report/overview data.
+Major plugin rebuild introducing image CDN, modern image formats, lazy loading, font optimization and performance reporting. The previous page caching engine has been removed. Existing account connections are designed to be retained during migration.
