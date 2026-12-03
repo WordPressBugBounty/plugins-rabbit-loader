@@ -3,7 +3,7 @@
  * Plugin Name: RabbitLoader
  * Plugin URI: https://rabbitloader.com/
  * Description: Image CDN, lazy loading and font optimisation for WordPress, powered by RabbitLoader.
- * Version: 5.0.0
+ * Version: 5.0.1
  * Requires at least: 5.8
  * Requires PHP: 7.4
  * Author: Yogi Network
@@ -16,7 +16,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('RL6_VERSION', '5.0.0');
+define('RL6_VERSION', '5.0.1');
 define('RL6_FILE', __FILE__);
 define('RL6_DIR', plugin_dir_path(__FILE__));
 define('RL6_URL', plugin_dir_url(__FILE__));

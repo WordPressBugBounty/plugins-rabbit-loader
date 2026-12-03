@@ -22,9 +22,19 @@ final class RL6_Migrate
             return;
         }
 
-        // Private development builds already completed the legacy migration.
-        if (in_array(get_option(self::VERSION_OPTION), ['5.1.0', '5.1.1', '5.1.2', '5.1.3', '5.1.4'], true) && RL6_VERSION === '5.0.0') {
+        // The API now renews old tokens. A site that 5.0.0 marked as needing a
+        // reconnect stopped calling the API; clear that so it tries once more.
+        delete_option(RL6_API::RECONNECT_NOTICE);
+        delete_transient(RL6_API::RECLAIM_BACKOFF);
+        RL6_API::clear_auth_backoff();
+
+        // v2 builds (5.x) already completed the legacy v1 migration.
+        $prev = get_option(self::VERSION_OPTION);
+        if (is_string($prev) && $prev !== '' && version_compare($prev, '5.0.0', '>=')) {
             update_option(self::VERSION_OPTION, RL6_VERSION, true);
+            if (class_exists('RL6_Sync')) {
+                RL6_Sync::kick(5);
+            }
             return;
         }
 

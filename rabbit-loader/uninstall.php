@@ -17,7 +17,8 @@ foreach ([
     'rl6_settings', 'rl6_version', 'rl6_status_last', 'rl6_uploaded', 'rl6_sync_cursor',
     'rl6_epoch', 'rl6_epoch_ts', 'rl6_sync_last', 'rl6_pv_counter', 'rl6_pv_pending',
     'rl6_queue', 'rl6_qstate', 'rl6_warm_ts', 'rl6_home_rels', 'rl6_pages', 'rl6_css_map',
-    'rl6_psi_key', 'rl6_performance_state', 'rl6_performance_cache', 'rl6_perf_lock', 'rl6_activity', 'rl6_fail_counts', 'rl6_heartbeat_last',
+	'rl6_psi_key', 'rl6_performance_state', 'rl6_performance_cache', 'rl6_perf_lock', 'rl6_activity', 'rl6_fail_counts', 'rl6_heartbeat_last',
+	'rl6_remote_paused', 'rl6_remote_excluded_pages',
 ] as $opt) {
     delete_option($opt);
 }

@@ -4,7 +4,7 @@ Tags: image cdn, lazy load, webp, pagespeed, core web vitals
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 5.0.0
+Stable tag: 5.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -95,6 +95,12 @@ PageSpeed Insights comparisons use Google's PageSpeed Insights service.
 
 == Changelog ==
 
+= 5.0.1 =
+* Connections from older plugin versions are renewed automatically. No reconnect needed.
+* Sites asked to reconnect by 5.0.0 resume syncing after the update.
+* The homepage is always optimized, on every plan.
+* Pageview counting no longer depends on page caching.
+
 = 5.0.0 =
 * Rebuilt RabbitLoader WordPress plugin.
 * Introduced the new image CDN with automatic WebP and AVIF delivery.
@@ -119,6 +125,9 @@ PageSpeed Insights comparisons use Google's PageSpeed Insights service.
 * Improved dashboard navigation and layout.
 
 == Upgrade Notice ==
+
+= 5.0.1 =
+Renews connections from older versions automatically. Recommended for all sites.
 
 = 5.0.0 =
 Major plugin rebuild introducing image CDN, modern image formats, lazy loading, font optimization and performance reporting. The previous page caching engine has been removed. Existing account connections are designed to be retained during migration.

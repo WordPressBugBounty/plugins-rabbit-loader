@@ -84,4 +84,18 @@ final class RL6_Pages
         });
         return array_slice($rows, 0, $limit);
     }
+
+	public static function rels($path)
+	{
+		$pages = get_option(self::OPTION, []);
+		if (!is_array($pages) || empty($pages[$path]['r']) || !is_array($pages[$path]['r'])) { return []; }
+		return array_values(array_filter(array_map('strval', $pages[$path]['r'])));
+	}
+
+	public static function cdn_paths(array $rels)
+	{
+		$base = wp_parse_url(wp_get_upload_dir()['baseurl'], PHP_URL_PATH);
+		$base = is_string($base) ? trim($base, '/') : '';
+		return array_map(function ($rel) use ($base) { return ($base !== '' ? $base . '/' : '') . ltrim($rel, '/'); }, $rels);
+	}
 }

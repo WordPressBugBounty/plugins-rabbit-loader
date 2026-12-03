@@ -36,7 +36,7 @@ final class RL6_Settings
 
     public static function is_connected()
     {
-        return self::api_token() !== '' && preg_match('/^[a-f0-9]{24}$/i', self::did()) === 1;
+        return !get_option(RL6_API::RECONNECT_NOTICE, false) && self::api_token() !== '' && preg_match('/^[a-f0-9]{24}$/i', self::did()) === 1;
     }
 
     public static function save_connection($api_token, $did)

@@ -246,4 +246,42 @@ final class RL6_Css
         }
         delete_option(self::MAP);
     }
+
+    /** Remove generated copies for stylesheets which reference any supplied image. */
+    public static function clear_for_rels(array $rels)
+    {
+        if (!$rels) {
+            return;
+        }
+        $wanted = array_fill_keys($rels, true);
+        $map = get_option(self::MAP, []);
+        if (!is_array($map)) {
+            return;
+        }
+        $uploads = wp_get_upload_dir();
+        $dir = trailingslashit($uploads['basedir']) . self::DIR;
+        $changed = false;
+        foreach ($map as $file => $entry) {
+            $entry_rels = isset($entry['r']) && is_array($entry['r']) ? $entry['r'] : [];
+            if (!array_intersect_key(array_fill_keys($entry_rels, true), $wanted)) {
+                continue;
+            }
+            $on = [];
+            foreach ($entry_rels as $rel) {
+                if (RL6_Frontend::cdn_url_for_rel($rel) !== null) {
+                    $on[] = $rel;
+                }
+            }
+            sort($on);
+            if ($on) {
+                $name = md5($file . '|' . (int) $entry['m'] . '|' . implode(',', $on) . '|' . RL6_Settings::did()) . '.css';
+                @unlink($dir . '/' . $name);
+            }
+            unset($map[$file]);
+            $changed = true;
+        }
+        if ($changed) {
+            update_option(self::MAP, $map, false);
+        }
+    }
 }

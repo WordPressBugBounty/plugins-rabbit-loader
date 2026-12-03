@@ -6,7 +6,7 @@ if (!defined('ABSPATH')) {
 
 /**
  * Pageview beacon.
- * Each front-end page view adds 1 to option `rl6_pv_counter` with a single
+ * Each confirmed browser page view adds 1 to option `rl6_pv_counter` with a single
  * SQL UPDATE (no read-then-write). Every 5 minutes the count is sent to
  * POST /v2/plugin/pageviews as a batch with a batch_id; the count is only
  * subtracted after rl-api confirms. An unconfirmed batch is resent with the
@@ -20,10 +20,11 @@ final class RL6_Beacon
     const LEGACY_SCOPE = 'rl6_pv_legacy_scope';
     const MAX_BATCH = 5000;
     const MAX_BATCHES_PER_RUN = 4;
+	const RATE_PREFIX = 'rl6_pv_rate_';
 
     public static function init()
     {
-        add_action('template_redirect', [__CLASS__, 'count'], 2);
+		add_action('rest_api_init', [__CLASS__, 'register_rest']);
         add_action(self::CRON, [__CLASS__, 'send']);
         add_action('init', [__CLASS__, 'ensure_scheduled']);
     }
@@ -72,19 +73,81 @@ final class RL6_Beacon
         return [self::COUNTER . $suffix, self::PENDING . $suffix];
     }
 
-    public static function count()
+	public static function register_rest()
+	{
+		register_rest_route('rabbitloader/v1', '/pv', [
+			'methods' => 'POST',
+			'callback' => [__CLASS__, 'receive'],
+			'permission_callback' => '__return_true',
+		]);
+	}
+
+	public static function script($path)
+	{
+		if (!RL6_Settings::is_connected() || (is_user_logged_in() && current_user_can('manage_options'))) {
+			return '';
+		}
+		$url = wp_make_link_relative(rest_url('rabbitloader/v1/pv'));
+		return '<script>(()=>{let n=navigator,d=document,u=' . wp_json_encode($url) . ',f=()=>n.sendBeacon?n.sendBeacon(u):fetch(u,{method:"POST",keepalive:1});if(!d.prerendering&&!n.webdriver&&!d.body.className.includes("logged-in")&&!/bot|crawl|spider|slurp|preview|monitor|facebook/i.test(n.userAgent))d.hidden?addEventListener("visibilitychange",f,{once:1}):f()})()</script>';
+	}
+
+	private static function same_site()
+	{
+		$b = wp_parse_url(home_url('/'));
+		if (!is_array($b) || empty($b['host'])) { return false; }
+		$seen = false;
+		foreach (['HTTP_ORIGIN', 'HTTP_REFERER'] as $header) {
+			if (empty($_SERVER[$header])) { continue; }
+			$seen = true;
+			$a = wp_parse_url((string) wp_unslash($_SERVER[$header]));
+			if (!is_array($a) || empty($a['host']) || strtolower($a['host']) !== strtolower($b['host'])
+				|| strtolower($a['scheme'] ?? '') !== strtolower($b['scheme'] ?? '')) { return false; }
+		}
+		return $seen;
+	}
+
+	private static function bot()
+	{
+		$ua = isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
+		return $ua === '' || preg_match('/bot|crawl|spider|slurp|preview|monitor|facebook|headless|lighthouse/i', $ua);
+	}
+
+	private static function rate_allowed($path)
+	{
+		global $wpdb;
+		$ip = isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : '';
+		if ($ip === '') { return false; }
+		$name = self::RATE_PREFIX . hash('sha256', $ip . "\n" . $path);
+		$now = time();
+		if (add_option($name, (string) $now, '', 'no')) { return true; }
+		return 1 === $wpdb->query($wpdb->prepare(
+			"UPDATE {$wpdb->options} SET option_value = %d WHERE option_name = %s AND CAST(option_value AS UNSIGNED) <= %d",
+			$now, $name, $now - 10
+		));
+	}
+
+	public static function receive($request)
     {
-        if (!RL6_Settings::is_connected() || !RL6_Frontend::is_page_request()) {
-            return;
-        }
+		nocache_headers();
+		if (!RL6_Settings::is_connected() || !self::same_site() || self::bot()) {
+			return new WP_REST_Response(null, 204);
+		}
         if (is_user_logged_in() && current_user_can('manage_options')) {
-            return;
+			return new WP_REST_Response(null, 204);
         }
-        if (is_404()) {
-            return;
-        }
+		$referer = isset($_SERVER['HTTP_REFERER']) ? wp_parse_url((string) wp_unslash($_SERVER['HTTP_REFERER']), PHP_URL_PATH) : '';
+		$path = is_string($referer) ? $referer : '';
+		if ($path === '' || $path[0] !== '/' || strlen($path) > 2048 || !self::rate_allowed($path)) {
+			return new WP_REST_Response(null, 204);
+		}
+		self::increment();
+		return new WP_REST_Response(null, 204);
+	}
+
+	private static function increment()
+	{
         $token = RL6_Settings::api_token();
-        if ($token === '') { return; }
+		if ($token === '') { return; }
         list($counter) = self::names($token);
         global $wpdb;
         $updated = $wpdb->query($wpdb->prepare(
@@ -125,6 +188,11 @@ final class RL6_Beacon
         if ($token === '') { return; }
         list($counter, $pending_name) = self::names($token);
         $api = new RL6_API();
+		global $wpdb;
+		$wpdb->query($wpdb->prepare(
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND CAST(option_value AS UNSIGNED) < %d",
+			$wpdb->esc_like(self::RATE_PREFIX) . '%', time() - HOUR_IN_SECONDS
+		));
 
         for ($i = 0; $i < self::MAX_BATCHES_PER_RUN; $i++) {
             $pending = get_option($pending_name);

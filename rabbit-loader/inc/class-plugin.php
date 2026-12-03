@@ -17,6 +17,7 @@ final class RL6_Plugin
 
         RL6_Migrate::maybe_run();
         add_action('init', ['RL6_Admin', 'public_connection_proof'], 0);
+        add_action('rest_api_init', [__CLASS__, 'register_reclaim_proof']);
 
         RL6_Sync::init();
         RL6_Beacon::init();
@@ -27,6 +28,26 @@ final class RL6_Plugin
         if (is_admin()) {
             RL6_Admin::init();
         }
+    }
+
+    public static function register_reclaim_proof()
+    {
+        register_rest_route('rabbitloader/v1', '/proof', [
+            'methods' => 'GET', 'callback' => [__CLASS__, 'reclaim_proof'],
+            'permission_callback' => '__return_true',
+        ]);
+    }
+
+    public static function reclaim_proof($request)
+    {
+        $nonce = (string) $request->get_param('nonce');
+        $secret = preg_match('/^[a-f0-9]{64}$/D', $nonce) ? get_transient('rl6_reclaim_' . $nonce) : false;
+        if (!is_string($secret) || $secret === '') { return new WP_Error('not_found', 'Not found.', ['status' => 404]); }
+        $response = new WP_REST_Response(hash_hmac('sha256', $nonce, $secret), 200);
+        $response->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        $response->header('Pragma', 'no-cache');
+        $response->header('X-Content-Type-Options', 'nosniff');
+        return $response;
     }
 
     public static function cron_schedules($schedules)

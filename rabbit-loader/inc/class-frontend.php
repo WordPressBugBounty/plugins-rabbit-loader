@@ -74,7 +74,7 @@ final class RL6_Frontend
 
     public static function start()
     {
-        if (!self::is_page_request() || self::page_excluded(self::current_path())) {
+		if (!self::is_page_request() || is_404() || self::page_excluded(self::current_path()) || RL6_Status::paused()) {
             return;
         }
         ob_start(function ($html) {
@@ -102,6 +102,8 @@ final class RL6_Frontend
 
     public static function page_excluded($path)
     {
+		$remote = get_option('rl6_remote_excluded_pages', []);
+		if (is_array($remote) && in_array($path, $remote, true)) { return true; }
         foreach (self::lines('excl_pages') as $needle) {
             if (stripos($path, $needle) !== false) {
                 return true;
@@ -133,9 +135,7 @@ final class RL6_Frontend
             try {
                 $is_home = function_exists('is_front_page') && (is_front_page() || is_home());
                 $rels = self::find_upload_rels($html);
-                if (RL6_Status::uploads_allowed()) {
-                    RL6_Sync::enqueue($rels, $is_home ? RL6_Sync::PRIORITY_HOME : RL6_Sync::PRIORITY_PAGE);
-                }
+				RL6_Sync::enqueue($rels, $is_home ? RL6_Sync::PRIORITY_HOME : RL6_Sync::PRIORITY_PAGE);
                 RL6_Pages::record(self::current_path(), $rels, $is_home);
             } catch (\Throwable $e) {
                 // never break the page
@@ -159,6 +159,11 @@ final class RL6_Frontend
             $html = self::fonts($html);
         }
         $html = self::head_hints($html, $rewrite);
+		$beacon = RL6_Beacon::script(self::current_path());
+		if ($beacon !== '') {
+			$at = strripos($html, '</body>');
+			$html = $at === false ? $html . $beacon : substr($html, 0, $at) . $beacon . substr($html, $at);
+		}
         return $html;
     }
 

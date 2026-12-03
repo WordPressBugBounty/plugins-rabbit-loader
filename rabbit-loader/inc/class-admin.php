@@ -13,7 +13,7 @@ final class RL6_Admin
         'grace' => 'Your RabbitLoader payment is overdue. Image delivery continues for now; please update your billing to avoid suspension.',
         'suspended' => 'Your RabbitLoader account is suspended. Images are served from your own server and new uploads are paused. Update your billing to restore service.',
         'free_plan' => 'This site is on the RabbitLoader Free plan.',
-        'image_limit' => 'This site has reached its RabbitLoader image limit. New images are not being uploaded to the CDN.',
+		'image_limit' => 'Image limit reached: your homepage stays optimized; other new images stay on your server. Upgrade to optimize more.',
         'storage_limit' => 'This site has reached its RabbitLoader storage limit. New images are not being uploaded to the CDN.',
         'pageview_limit' => 'This site has reached its RabbitLoader pageview limit for this period. Images are served from your own server until the period resets or you upgrade.',
         'quota_exhausted' => 'RabbitLoader quota is exhausted for this site. Images are served from your own server.',
@@ -99,6 +99,12 @@ final class RL6_Admin
         add_action('wp_ajax_rl6_toggle_pref', [__CLASS__, 'ajax_toggle_pref']);
         add_action('admin_post_rl6_refresh', [__CLASS__, 'action_refresh']);
         add_action('admin_post_rl6_disconnect', [__CLASS__, 'action_disconnect']);
+		add_action('admin_post_rl6_pause', [__CLASS__, 'action_pause']);
+		add_action('admin_post_rl6_purge', [__CLASS__, 'action_purge']);
+		add_action('admin_post_rl6_page_pause', [__CLASS__, 'action_page_pause']);
+		add_action('admin_post_rl6_page_purge', [__CLASS__, 'action_page_purge']);
+		add_action('add_meta_boxes', [__CLASS__, 'add_pause_meta_box']);
+		add_action('save_post', [__CLASS__, 'save_pause_meta_box']);
         add_action('wp_ajax_rl6_connection_start', [__CLASS__, 'ajax_connection_start']);
         add_action('wp_ajax_rl6_connection_save', [__CLASS__, 'ajax_save_keys']);
         add_action('admin_enqueue_scripts', [__CLASS__, 'enqueue']);
@@ -166,9 +172,17 @@ final class RL6_Admin
 
     public static function notices()
     {
-        if (!current_user_can('manage_options') || !RL6_Settings::is_connected()) {
+        if (!current_user_can('manage_options')) {
             return;
         }
+        if (get_option(RL6_API::RECONNECT_NOTICE, false)) {
+            echo '<div class="notice notice-error"><p><strong>' . esc_html__('Reconnect RabbitLoader', 'rabbitloader') . '</strong> ';
+            if (self::on_own_page()) { self::connect_button(__('Reconnect RabbitLoader', 'rabbitloader'), 'button button-primary'); }
+            else { echo '<a class="button button-primary" href="' . esc_url(admin_url('admin.php?page=' . self::PAGE)) . '">' . esc_html__('Reconnect RabbitLoader', 'rabbitloader') . '</a>'; }
+            echo '</p></div>';
+            return;
+        }
+        if (!RL6_Settings::is_connected()) { return; }
         $own = self::on_own_page();
         $status = RL6_Status::get();
         if (self::token_invalid()) {
@@ -357,7 +371,7 @@ final class RL6_Admin
         RL6_Performance::overview_ui();
         echo '</div><div class="rl6-overview-side">';
         self::render_plan_card($s, $n);
-        self::render_control_preview();
+		self::render_control_preview($s);
         echo '</div></div>';
         self::render_pages_preview();
         self::render_image_summary($s, $n);
@@ -390,16 +404,15 @@ final class RL6_Admin
         echo '<p class="rl6-label rl6-plan-note">' . esc_html(sprintf(__('%s images confirmed locally on CDN', 'rabbitloader'), $n['cdn'])) . '</p></section>';
     }
 
-    /** Visual placeholders only; no optimization settings or cache are changed. */
-    private static function render_control_preview()
+    private static function render_control_preview($status)
     {
+		$paused = !empty($status['paused']);
         echo '<section class="rl6-card rl6-pane rl6-controls-preview"><h2 class="rl6-h2">' . esc_html__('Optimization controls', 'rabbitloader') . '</h2>';
-        echo '<div class="rl6-mode-preview" role="group" aria-label="' . esc_attr__('Optimization mode (coming soon)', 'rabbitloader') . '">';
-        echo '<button type="button" class="rl6-mode-option is-selected" aria-pressed="true" disabled>' . self::icon('globe', 15) . esc_html__('Public', 'rabbitloader') . '</button>';
-        echo '<button type="button" class="rl6-mode-option" aria-pressed="false" disabled><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8v8M14 8v8"/></svg>' . esc_html__('Pause optimization', 'rabbitloader') . '</button></div>';
-        echo '<p class="rl6-label rl6-mode-description">' . esc_html__('Public is the default mode. Optimizations apply to all visitors when enabled.', 'rabbitloader') . '</p>';
-        echo '<div class="rl6-purge-preview"><button type="button" class="rl6-btn rl6-btn--danger-quiet rl6-preview-action" disabled>' . self::icon('refresh', 15) . esc_html__('Purge optimization cache', 'rabbitloader') . '</button></div>';
-        echo '<p class="rl6-label rl6-plan-note">' . esc_html__('Coming soon — controls are not active yet.', 'rabbitloader') . '</p></section>';
+		echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="rl6_pause"><input type="hidden" name="paused" value="'.($paused?'0':'1').'">'; wp_nonce_field('rl6_pause');
+		echo '<button class="rl6-btn rl6-btn--outline">'.esc_html($paused ? __('Resume optimization', 'rabbitloader') : __('Pause optimization', 'rabbitloader')).'</button></form>';
+		echo '<p class="rl6-label rl6-mode-description">'.esc_html($paused ? __('Optimization is paused. Stored images are retained.', 'rabbitloader') : __('Optimization is active for public visitors.', 'rabbitloader')).'</p>';
+		self::action_button('rl6_purge', __('Purge optimization cache', 'rabbitloader'), 'rl6-btn rl6-btn--danger-quiet', __('Purge cached optimization files?', 'rabbitloader'));
+		echo '</section>';
     }
 
     /** Website identity and sync state in the shared header. */
@@ -485,10 +498,10 @@ final class RL6_Admin
         if ($img || $sto) {
             $out[] = [
                 'level' => 'warning',
-                'title' => $img && $sto
-                    ? __('Image and storage limits reached.', 'rabbitloader')
-                    : ($img ? __('Image limit reached.', 'rabbitloader') : __('Storage limit reached.', 'rabbitloader')),
-                'text' => __('New images stay on your server until you upgrade.', 'rabbitloader'),
+				'title' => $img
+					? __('Image limit reached: your homepage stays optimized; other new images stay on your server. Upgrade to optimize more.', 'rabbitloader')
+					: __('Storage limit reached.', 'rabbitloader'),
+				'text' => $img ? '' : __('New images stay on your server until you upgrade.', 'rabbitloader'),
                 'label' => __('Upgrade', 'rabbitloader'),
                 'href' => self::billing_url(),
                 'new_tab' => true,
@@ -735,7 +748,8 @@ final class RL6_Admin
                 echo '<td><button type="button" class="rl6-page-switch" role="switch" aria-checked="'.($on?'true':'false').'" aria-label="'.esc_attr($desc).'" title="'.esc_attr($desc).'" disabled><span></span></button></td>';
             }
             if ($full) { echo '<td>'; if ($path==='/' || RL6_Performance::has_key()) { echo '<small>'.esc_html(RL6_Performance::status_label($j)).'</small>'; RL6_Performance::refresh_form($path); } else echo '<small>API key required</small>'; echo '</td>'; }
-            echo '<td><button type="button" class="rl6-btn rl6-btn--outline" disabled title="Page-specific cache purge is coming soon">Purge</button></td></tr>';
+			echo '<td><form method="post" action="'.esc_url(admin_url('admin-post.php')).'" class="rl6-inline"><input type="hidden" name="action" value="rl6_page_pause"><input type="hidden" name="path" value="'.esc_attr($path).'"><input type="hidden" name="paused" value="'.($excluded?'0':'1').'">'; wp_nonce_field('rl6_page_pause'); echo '<button class="rl6-btn rl6-btn--outline">'.esc_html($excluded?'Resume':'Pause on this page').'</button></form> ';
+			echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'" class="rl6-inline"><input type="hidden" name="action" value="rl6_page_purge"><input type="hidden" name="path" value="'.esc_attr($path).'">'; wp_nonce_field('rl6_page_purge'); echo '<button class="rl6-btn rl6-btn--outline">Purge</button></form></td></tr>';
         }
         if (!$rows) echo '<tr><td colspan="'.($full?13:10).'">No matching pages.</td></tr>';
         echo '</tbody></table></div><p class="rl6-label">Blue = enabled · Grey = disabled. Inherited settings, not proof of completed optimization. Per-page editing is coming soon.</p>';
@@ -1064,6 +1078,66 @@ final class RL6_Admin
         RL6_Status::get(true);
         self::back(__('Status refreshed.', 'rabbitloader'));
     }
+
+	public static function action_pause()
+	{
+		self::guard('rl6_pause');
+		$paused = !empty($_POST['paused']);
+		$res = (new RL6_API())->request('POST', '/v2/plugin/pause', ['paused' => $paused], 15);
+		if (is_wp_error($res) || $res['code'] !== 200) { self::back(__('Could not change optimization mode.', 'rabbitloader')); }
+		RL6_Status::clear_cache(); RL6_Css::clear_copies(); RL6_Sync::purge_page_caches();
+		self::back($paused ? __('Optimization paused.', 'rabbitloader') : __('Optimization resumed.', 'rabbitloader'));
+	}
+
+	public static function action_purge()
+	{
+		self::guard('rl6_purge');
+		$res = (new RL6_API())->request('POST', '/v2/plugin/purge', [], 30);
+		if (is_wp_error($res) || $res['code'] !== 200) { self::back(__('Purge failed.', 'rabbitloader')); }
+		RL6_Sync::bump_epoch(); RL6_Css::clear_copies(); RL6_Sync::purge_page_caches(); RL6_Status::clear_cache();
+		self::back(__('Optimization cache purged.', 'rabbitloader'));
+	}
+
+	public static function action_page_pause()
+	{
+		self::guard('rl6_page_pause');
+		$path = isset($_POST['path']) ? sanitize_text_field(wp_unslash($_POST['path'])) : '';
+		$paused = !empty($_POST['paused']);
+		$res = (new RL6_API())->request('POST', '/v2/plugin/pause/page', ['path'=>$path,'paused'=>$paused], 15);
+		if (is_wp_error($res) || $res['code'] !== 200) { self::back(__('Could not update this page.', 'rabbitloader')); }
+		RL6_Status::clear_cache(); self::back($paused ? __('Page paused.', 'rabbitloader') : __('Page resumed.', 'rabbitloader'));
+	}
+
+	public static function action_page_purge()
+	{
+		self::guard('rl6_page_purge');
+		$path = isset($_POST['path']) ? sanitize_text_field(wp_unslash($_POST['path'])) : '';
+		$rels = RL6_Pages::rels($path);
+		$res = (new RL6_API())->request('POST', '/v2/plugin/purge/page', ['path'=>$path,'images'=>RL6_Pages::cdn_paths($rels)], 30);
+		if (is_wp_error($res) || $res['code'] !== 200) { self::back(__('Page purge failed.', 'rabbitloader')); }
+		RL6_Css::clear_for_rels($rels); RL6_Sync::recheck($rels); RL6_Sync::purge_page_cache(home_url($path));
+		self::back(__('Page optimization cache purged.', 'rabbitloader'));
+	}
+
+	public static function add_pause_meta_box()
+	{
+		add_meta_box('rl6-pause-page', __('RabbitLoader', 'rabbitloader'), [__CLASS__, 'pause_meta_box'], ['post','page'], 'side');
+	}
+
+	public static function pause_meta_box($post)
+	{
+		$path = wp_parse_url(get_permalink($post), PHP_URL_PATH); $path = is_string($path) ? $path : '/';
+		wp_nonce_field('rl6_pause_meta', 'rl6_pause_meta_nonce');
+		echo '<label><input type="checkbox" name="rl6_pause_page" value="1" '.checked(RL6_Frontend::page_excluded($path), true, false).'> '.esc_html__('Pause optimization on this page', 'rabbitloader').'</label>';
+	}
+
+	public static function save_pause_meta_box($post_id)
+	{
+		if (empty($_POST['rl6_pause_meta_nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['rl6_pause_meta_nonce'])), 'rl6_pause_meta') || !current_user_can('edit_post', $post_id) || wp_is_post_revision($post_id)) { return; }
+		$path = wp_parse_url(get_permalink($post_id), PHP_URL_PATH); if (!is_string($path) || $path === '') { return; }
+		(new RL6_API())->request('POST', '/v2/plugin/pause/page', ['path'=>$path,'paused'=>!empty($_POST['rl6_pause_page'])], 15);
+		RL6_Status::clear_cache();
+	}
 
     public static function action_disconnect()
     {

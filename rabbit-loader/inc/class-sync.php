@@ -57,7 +57,7 @@ final class RL6_Sync
     ];
 
     // Reasons that stop the whole run.
-    const STOP_REASONS = ['image_limit', 'storage_limit', 'plan_no_uploads', 'account_suspended', 'token_invalid', 'site_not_authorized'];
+    const STOP_REASONS = ['storage_limit', 'plan_no_uploads', 'account_suspended', 'token_invalid', 'site_not_authorized'];
     // Reasons that mark one file as refused for this epoch.
     const REFUSE_REASONS = ['type_not_allowed', 'file_too_large', 'url_owned_elsewhere'];
 
@@ -246,14 +246,15 @@ final class RL6_Sync
         $failed = []; // [rel, reason] refused or failed this run (activity log only)
 
         try {
+			if (RL6_Status::paused()) {
+				$summary['stopped'] = 'paused';
+				return $summary;
+			}
             if ((int) get_option(self::WARM_TS, 0) < time() - self::WARM_EVERY) {
                 self::warm_home();
             }
 
-            if (!RL6_Status::uploads_allowed()) {
-                $summary['stopped'] = 'uploads_not_allowed';
-                return $summary;
-            }
+            $new_uploads_allowed = RL6_Status::new_uploads_allowed();
 
             $start = time();
             $epoch = self::epoch();
@@ -276,7 +277,7 @@ final class RL6_Sync
             if (!empty($items)) {
                 $api = new RL6_API();
                 $res = $api->request('POST', '/v2/plugin/sync', ['items' => array_values(array_map(function ($i) {
-                    return ['url' => $i['url'], 'sha256' => $i['sha'], 'size' => $i['size']];
+                    return ['url' => $i['url'], 'sha256' => $i['sha'], 'size' => $i['size'], 'homepage' => !empty($i['homepage'])];
                 }, $items))], 20);
 
                 if (is_wp_error($res) || $res['code'] !== 200 || !isset($res['body']['items'])) {
@@ -305,10 +306,15 @@ final class RL6_Sync
                         $summary['refused']++;
                         $failed[] = [$item['rel'], 'url_owned_elsewhere'];
                     } elseif ($action === 'upload') {
+						$homepage = !empty($item['homepage']);
+						if (!$new_uploads_allowed && !$homepage) {
+							self::dequeue($item['rel']);
+							continue; // check-only: leave the original file in place and retry later
+						}
                         if ($summary['stopped'] !== '' || time() - $start > self::TIME_BUDGET) {
                             continue; // next run
                         }
-                        $r = $api->upload($item['abs'], $item['url'], $item['sha'], $item['type'], $item['size']);
+						$r = $api->upload($item['abs'], $item['url'], $item['sha'], $item['type'], $item['size'], $homepage);
                         if (!is_wp_error($r) && $r['code'] === 200 && !empty($r['body']['ok'])) {
                             self::mark($metas, $item, 'u', $epoch);
                             $summary['uploaded']++;
@@ -402,6 +408,8 @@ final class RL6_Sync
         $items = [];
         $hashed = 0;
         $changed = false;
+		$home_rels = get_option('rl6_home_rels', []);
+		$home_rels = is_array($home_rels) ? array_fill_keys($home_rels, true) : [];
 
         foreach ($queue as $rel => $q) {
             if (count($items) >= self::MAX_ITEMS || $hashed >= self::MAX_HASH) {
@@ -440,6 +448,7 @@ final class RL6_Sync
                 'sha' => $e['h'],
                 'size' => $size,
                 'type' => self::TYPES[$ext],
+				'homepage' => (int) ($q['p'] ?? 0) >= self::PRIORITY_HOME || isset($home_rels[$rel]),
             ];
         }
         if ($changed) {
@@ -459,6 +468,8 @@ final class RL6_Sync
         $metas = [];
         $hashed = 0;
         $cursor = (int) get_option(self::CURSOR, 0);
+		$home_rels = get_option('rl6_home_rels', []);
+		$home_rels = is_array($home_rels) ? array_fill_keys($home_rels, true) : [];
 
         while (count($items) < self::MAX_ITEMS && $hashed < self::MAX_HASH && time() - $start < self::TIME_BUDGET / 2) {
             $ids = $wpdb->get_col($wpdb->prepare(
@@ -520,6 +531,7 @@ final class RL6_Sync
                         'sha' => $e['h'],
                         'size' => $size,
                         'type' => self::TYPES[$ext],
+						'homepage' => isset($home_rels[$rel]),
                     ];
                 }
                 $metas[$id] = $meta;
@@ -610,6 +622,15 @@ final class RL6_Sync
         }
     }
 
+	private static function dequeue($rel)
+	{
+		$queue = get_option(self::QUEUE, []);
+		if (is_array($queue) && isset($queue[$rel])) {
+			unset($queue[$rel]);
+			update_option(self::QUEUE, $queue, false);
+		}
+	}
+
     private static function save($metas)
     {
         foreach ($metas as $post_id => $files) {
@@ -640,6 +661,28 @@ final class RL6_Sync
             // never break a sync run because of a cache plugin
         }
     }
+
+	public static function purge_page_cache($url)
+	{
+		try {
+			if (function_exists('rocket_clean_files')) { rocket_clean_files([$url]); }
+			do_action('litespeed_purge_url', $url);
+			if (function_exists('sg_cachepress_purge_cache')) { sg_cachepress_purge_cache($url); }
+			do_action('cache_enabler_clear_page_cache_by_url', $url);
+		} catch (\Throwable $e) {
+			// cache plugins are best effort
+		}
+	}
+
+	public static function recheck(array $rels)
+	{
+		if (!$rels) { return; }
+		$set = self::uploaded_set();
+		foreach ($rels as $rel) { unset($set[$rel]); }
+		self::$uploaded = $set;
+		update_option(self::UPLOADED, $set, false);
+		self::enqueue($rels, self::PRIORITY_PAGE);
+	}
 
     private static function reason($res)
     {
