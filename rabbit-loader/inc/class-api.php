@@ -91,8 +91,13 @@ final class RL6_API
                 'Accept' => 'application/json',
                 'X-RL-Site-Host' => (string) wp_parse_url(home_url('/'), PHP_URL_HOST),
                 'X-RL-Plugin-Version' => RL6_VERSION,
+                'X-RL-JS-Transform' => '1',
+                'X-RL-JS-Joint' => '1',
+                'X-RL-Remote-Sync' => wp_parse_url(home_url('/'), PHP_URL_SCHEME) === 'https' && wp_parse_url(home_url('/'), PHP_URL_PATH) === '/' ? '1' : '0',
+                'X-RL-Browser-Analysis' => wp_parse_url(home_url('/'), PHP_URL_SCHEME) === 'https' && wp_parse_url(home_url('/'), PHP_URL_PATH) === '/' ? '1' : '0',
             ],
         ];
+        if (strpos($path, '/v2/plugin/analysis') === 0 || strpos($path, '/v2/plugin/optimization-') === 0) { $args['redirection']=0; $args['limit_response_size']=2*1024*1024; }
         if ($body !== null) {
             $args['headers']['Content-Type'] = 'application/json';
             $args['body'] = wp_json_encode($body);
@@ -194,6 +199,8 @@ final class RL6_API
 				'X-RabbitLoader-Homepage' => $homepage ? '1' : '0',
                 'X-RL-Site-Host' => (string) wp_parse_url(home_url('/'), PHP_URL_HOST),
                 'X-RL-Plugin-Version' => RL6_VERSION,
+                'X-RL-JS-Transform' => '1',
+                'X-RL-JS-Joint' => '1',
             ],
             'body' => $data,
         ]);

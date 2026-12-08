@@ -3,6 +3,7 @@
 if (!defined('ABSPATH')) {
     exit;
 }
+require_once __DIR__.'/class-optimization-policy.php';
 
 /**
  * Front-end optimisation, all in one output buffer:
@@ -26,7 +27,9 @@ final class RL6_Frontend
     public static function init()
     {
         add_action('template_redirect', [__CLASS__, 'start'], 1);
-        add_action('init', [__CLASS__, 'wp_extras']);
+        add_action('template_redirect', [__CLASS__, 'wp_extras'], 2);
+        RL6_JS_Delivery::init();
+        RL6_CSS_Delivery::init();
     }
 
     /** True for normal front-end page requests. */
@@ -58,7 +61,7 @@ final class RL6_Frontend
     /** Remove WordPress emoji and oEmbed scripts (opt-in). */
     public static function wp_extras()
     {
-        if (RL6_Performance::bypass() || is_admin() || !RL6_Settings::pref('wpextras')) {
+        if (!self::is_page_request() || is_404() || !RL6_Settings::is_connected() || RL6_Status::paused() || self::page_excluded(self::current_path()) || !RL6_Optimization_Policy::pref('wp_extras','wpextras')) {
             return;
         }
         remove_action('wp_head', 'print_emoji_detection_script', 7);
@@ -72,14 +75,42 @@ final class RL6_Frontend
         }, 1);
     }
 
+    /** Native WordPress strategy selection is centralized in the typed JS delivery engine. */
+    public static function defer_scripts()
+    {
+        try { RL6_JS_Delivery::defer_scripts(); } catch (\Throwable $e) { /* Fail open. */ }
+    }
+
     public static function start()
     {
-		if (!self::is_page_request() || is_404() || self::page_excluded(self::current_path()) || RL6_Status::paused()) {
+		if (!self::is_page_request() || is_404() || !RL6_Settings::is_connected() || self::page_excluded(self::current_path()) || RL6_Status::paused()) {
             return;
         }
-        ob_start(function ($html) {
+        if(!empty($_SERVER['HTTP_X_RABBITLOADER_STATIC_ANALYSIS'])&&!headers_sent())header('Cache-Control: private, no-store, max-age=0',true);
+        $status = RL6_Status::get();
+        // Browser-cache rules are configured when status is refreshed, not on every visitor request.
+        $key = RL6_Page_Cache::key($status);
+        $hit = false;
+        $partial = false;
+        $expected_level = ob_get_level() + 1;
+        if ($key) {
+            add_action('template_redirect', function () use ($key, &$hit, $expected_level) {
+                // Allow ordinary redirect/access-control hooks to run before a hit.
+                if (ob_get_level() !== $expected_level || ob_get_length() !== 0 || RL6_Page_Cache::key(RL6_Status::get()) !== $key) return;
+                $cached = RL6_Page_Cache::read($key);
+                if ($cached !== null) { $hit = true; echo $cached; exit; }
+            }, PHP_INT_MAX);
+        }
+        ob_start(function ($html, $phase) use ($key, &$hit, &$partial) {
+            if ($hit) return $html;
+            if (!($phase & PHP_OUTPUT_HANDLER_FINAL) || ($phase & PHP_OUTPUT_HANDLER_CLEAN)) { $partial = true; return $html; }
+            if ($partial) return $html;
             try {
-                return self::process((string) $html);
+                $optimized = self::process((string) $html);
+                $stored=false;
+                if ($key && RL6_Page_Cache::key(RL6_Status::get()) === $key) $stored=RL6_Page_Cache::write($key, $optimized);
+                if (!$stored && RL6_Optimization_Policy::advanced_cache_blocked(self::current_path()) && !headers_sent()) header('Cache-Control: private, no-cache, max-age=0, must-revalidate',true);
+                return $optimized;
             } catch (\Throwable $e) {
                 return $html; // never break the page
             }
@@ -128,7 +159,9 @@ final class RL6_Frontend
             return $html;
         }
         $connected = RL6_Settings::is_connected();
-        $rewrite = $connected && RL6_Settings::pref('cdn') && RL6_Status::delivery_allowed();
+        if (!$connected || RL6_Status::paused() || self::page_excluded(self::current_path())) return $html;
+        if (RL6_Optimization_Policy::emergency()) return self::with_beacon($html);
+        $rewrite = $connected && RL6_Optimization_Policy::pref('image_cdn','cdn') && RL6_Optimization_Policy::permits('image_optimization') && RL6_Status::delivery_allowed();
 
         // Queue the images this page shows (homepage highest) and track per-page progress.
         if ($connected) {
@@ -137,28 +170,65 @@ final class RL6_Frontend
                 $rels = self::find_upload_rels($html);
 				RL6_Sync::enqueue($rels, $is_home ? RL6_Sync::PRIORITY_HOME : RL6_Sync::PRIORITY_PAGE);
                 RL6_Pages::record(self::current_path(), $rels, $is_home);
+                if ($is_home && self::current_path() === '/' && empty($_SERVER['QUERY_STRING']) && !is_user_logged_in() && get_option('rl6_home_rels', []) !== $rels) update_option('rl6_home_rels', $rels, false);
             } catch (\Throwable $e) {
                 // never break the page
             }
         }
 
-        if (RL6_Settings::pref('dims')) {
+        $html = RL6_Assets::normalize_https($html);
+        if (RL6_Optimization_Policy::pref('image_dimensions','dims')) {
             $html = self::add_dimensions($html); // before rewrite: needs local paths
         }
-        if ($rewrite && RL6_Settings::pref('cssbg')) {
+        if ($rewrite && RL6_Optimization_Policy::pref('css_background','cssbg')) {
             $html = RL6_Css::rewrite_links($html);
         }
         if ($rewrite) {
             $html = self::rewrite($html);
         }
-        $html = self::images_priority_and_lazy($html, RL6_Settings::pref('lazy'), RL6_Settings::pref('preload'));
-        if (RL6_Settings::pref('iframes')) {
+        $profile = null; $analysis_enabled = $connected && RL6_Analysis::enabled();
+        if ($analysis_enabled && empty($_SERVER['QUERY_STRING']) && !is_user_logged_in()) {
+            // Full source match: when markup changes, old viewport observations cannot
+            // suppress or prioritize a different image. No network calls here.
+            $layout = RL6_Analysis::layout_key($html);
+            if (!headers_sent()) header('X-RabbitLoader-Layout-Key: '.$layout, true);
+            $profile = RL6_Analysis::profile(self::current_path(), $layout);
+        }
+        $html = self::images_priority_and_lazy($html, RL6_Optimization_Policy::pref('lazy_loading','lazy'), RL6_Optimization_Policy::pref('image_preload','preload'), $profile, $analysis_enabled);
+        if (RL6_Optimization_Policy::pref('iframe_lazy','iframes')) {
             $html = self::lazy_iframes($html);
         }
-        if (RL6_Settings::pref('fonts')) {
+        if (RL6_Optimization_Policy::pref('font_optimization','fonts')) {
             $html = self::fonts($html);
         }
+        if ($connected && RL6_Optimization_Policy::remote('css_minify',RL6_Status::get())) { $html = RL6_Assets::css_links($html); }
+        if ($connected && RL6_Optimization_Policy::remote('js_minify',RL6_Status::get())) { $html = RL6_Assets::js_scripts($html); }
+        if ($connected && RL6_Optimization_Policy::remote('font_preload',RL6_Status::get())) { $html = RL6_Assets::font_preloads($html); }
         $html = self::head_hints($html, $rewrite);
+        $html = self::with_beacon($html);
+        $html_minify = $connected && RL6_Optimization_Policy::remote('html_minify',RL6_Status::get());
+        $inline_css = $connected && $analysis_enabled && RL6_Optimization_Policy::remote('css_minify',RL6_Status::get()) && RL6_Assets::inline_css_allowed($html);
+        if ($html_minify || $inline_css) { $html = RL6_HTML::minify($html, $html_minify, $inline_css); }
+        $advanced_baseline=$html;
+        if ($analysis_enabled) {
+            try { RL6_Analysis::observe_document(self::current_path(),$advanced_baseline); } catch (\Throwable $e) { /* Observation must never affect delivery. */ }
+        }
+        if (class_exists('RL6_JS_Delivery')) {
+            try { RL6_JS_Delivery::save_inventory(); } catch (\Throwable $e) { /* Discovery must not affect delivery. */ }
+            try { $html = RL6_JS_Delivery::apply_action($html); $html = RL6_JS_Delivery::apply_delay($html); } catch (\Throwable $e) { /* Keep original scripts. */ }
+        }
+        if (class_exists('RL6_CSS_Delivery')) {
+            // Match the exact final input after existing minification and JS delivery.
+            try { $html = RL6_CSS_Delivery::apply($html,$advanced_baseline); } catch (\Throwable $e) { /* Keep original CSS. */ }
+        }
+        if ($connected && class_exists('RL6_Static_CDN')) {
+            try { $html = RL6_Static_CDN::apply($html,RL6_Status::get(),self::current_path()); } catch (\Throwable $e) { /* Keep local generated assets. */ }
+        }
+        return $html;
+    }
+
+    private static function with_beacon($html)
+    {
 		$beacon = RL6_Beacon::script(self::current_path());
 		if ($beacon !== '') {
 			$at = strripos($html, '</body>');
@@ -288,10 +358,10 @@ final class RL6_Frontend
     }
 
     /**
-     * Hero image (first content image at least HERO_MIN_WIDTH wide, else the first image):
-     * fetchpriority="high", never lazy, and preloaded in <head>. Other images: lazy + async decode.
+     * Use matching two-viewport evidence when available; no speculative priority
+     * while the browser worker is pending. Legacy fallback excludes decorative images.
      */
-    private static function images_priority_and_lazy($html, $lazy, $preload)
+    private static function images_priority_and_lazy($html, $lazy, $preload, $profile = null, $analysis_enabled = false)
     {
         $body_pos = stripos($html, '<body');
         if ($body_pos === false) {
@@ -300,65 +370,119 @@ final class RL6_Frontend
         $head = substr($html, 0, $body_pos);
         $body = substr($html, $body_pos);
 
-        // Pick the hero.
-        $hero_index = -1;
-        $first_index = -1;
-        if (preg_match_all('~<img\b[^>]*>~i', $body, $all)) {
-            foreach ($all[0] as $i => $tag) {
-                if (preg_match('~\sloading=(["\'])eager\1~i', $tag) && $hero_index < 0) {
-                    $hero_index = $i; // the theme already marked it
-                    break;
+        // Ignore inert/raw markup and preserve quoted attributes. A viewport cannot be
+        // inferred from HTML alone; the early-image exemption is intentionally bounded.
+        $pattern = '~<!--.*?-->|<(script|style|textarea|template|noscript|svg|iframe)\b(?:"[^"]*"|\x27[^\x27]*\x27|[^>"\x27])*+>.*?</\1\s*>|<img\b(?:"[^"]*"|\x27[^\x27]*\x27|[^>"\x27])*+>~is';
+        if (!preg_match_all($pattern, $body, $matches, PREG_OFFSET_CAPTURE)) return $html;
+        $images = [];
+        foreach ($matches[0] as $match) {
+            if (!preg_match('~^<img\b~i', $match[0])) continue;
+            $images[] = $match;
+        }
+        $sources = array_map(static function($m) { return self::image_attr($m[0], 'src'); }, $images);
+        $measured = is_array($profile) && ($profile['sources'] ?? null) === $sources && is_array($profile['evidence'] ?? null);
+        $evidence = $measured ? $profile['evidence'] : [];
+        $measured_hero = $measured && is_string($profile['hero'] ?? null) ? $profile['hero'] : '';
+        $hero_index = -1; $best = -1; $already_high = false;
+        foreach ($images as $i => $match) {
+            $tag = $match[0];
+            $priority = strtolower(self::image_attr($tag, 'fetchpriority'));
+            if ($priority === 'high') $already_high = true;
+            if (!$preload || !self::image_candidate($tag) || $priority === 'low') continue;
+            if ($measured) {
+                if ($measured_hero !== '' && count(array_keys($sources,$measured_hero,true))===1 && $sources[$i] === $measured_hero && ($evidence[$sources[$i]] ?? '') === 'above') $hero_index = $i;
+                continue;
+            }
+            // No LCP guess on a newly analyzing page. Legacy fallback requires
+            // strong semantic evidence, not merely a large intrinsic logo size.
+            if ($analysis_enabled || $i >= 6 || self::decorative_image($tag)) continue;
+            $width = (int) self::image_attr($tag, 'width');
+            $height = (int) self::image_attr($tag, 'height');
+            if (($width > 0 && $width < self::HERO_MIN_WIDTH) || ($height > 0 && $height < 100)) continue;
+            $labels = implode(' ', array_map(static function($k) use ($tag) { return self::image_attr($tag,$k); }, ['src','id','class','alt']));
+            if ($priority !== 'high' && !preg_match('~(?:^|[^a-z0-9])(?:hero|banner|cover|featured|masthead)(?:[^a-z0-9]|$)~i',$labels)) continue;
+            $score = $priority === 'high' ? 10000 : ($width >= self::HERO_MIN_WIDTH ? 100 : 0);
+            if ($score > $best) { $best = $score; $hero_index = $i; }
+        }
+        // Never create competing high-priority requests against author markup.
+        if ($already_high && ($hero_index < 0 || strtolower(self::image_attr($images[$hero_index][0], 'fetchpriority')) !== 'high')) $hero_index = -1;
+        $hero_tag = null; $hero_offset = null; $out = ''; $pos = 0;
+        foreach ($images as $i => $match) {
+            list($tag, $offset) = $match;
+            $out .= substr($body, $pos, $offset - $pos);
+            $pos = $offset + strlen($tag);
+            if (!self::image_candidate($tag)) { $out .= $tag; continue; }
+            $position = $evidence[$sources[$i]] ?? 'unknown';
+            $above = $measured ? $position === 'above' : (!$analysis_enabled && $i < 2);
+            $below = $measured ? $position === 'below' : (!$analysis_enabled && $i >= 2);
+            if ($i === $hero_index || ($lazy && $above)) {
+                // Remove only the native lazy attribute, never data-loading or quoted text.
+                $tag = self::remove_lazy_attr($tag);
+                if ($i === $hero_index) {
+                    if (self::image_attr($tag, 'fetchpriority') === '') $tag = preg_replace('~^<img\b~i', '<img fetchpriority="high"', $tag);
+                    $hero_tag = $tag; $hero_offset = $offset;
                 }
-                if ($first_index < 0) {
-                    $first_index = $i;
+            } elseif ($lazy && $below) {
+                if (!self::has_image_attr($tag, 'loading') && strtolower(self::image_attr($tag, 'fetchpriority')) !== 'high') $tag = preg_replace('~^<img\b~i', '<img loading="lazy"', $tag);
+                if (!self::has_image_attr($tag, 'decoding')) $tag = preg_replace('~^<img\b~i', '<img decoding="async"', $tag);
+            }
+            $out .= $tag;
+        }
+        $out .= substr($body, $pos);
+        // Do not preload a fallback <img> inside picture: source selection can differ.
+        // Respect an existing image preload rather than introduce a duplicate request.
+        if ($preload && $hero_tag !== null && !preg_match('~<link\b[^>]*\bas\s*=\s*["\x27]?image\b~i', $head)) {
+            $before = substr($body, 0, $hero_offset);
+            $picture = strripos($before, '<picture'); $closed = strripos($before, '</picture');
+            $src = self::image_attr($hero_tag, 'src');
+            if (($picture === false || ($closed !== false && $closed > $picture)) && preg_match('~^(?:https?://|/[^/]|//)~i', $src)) {
+                $link = '<link rel="preload" as="image" fetchpriority="high" href="' . esc_attr($src) . '"';
+                $srcset = self::image_attr($hero_tag, 'srcset'); $sizes = self::image_attr($hero_tag, 'sizes');
+                if ($srcset !== '') {
+                    $link .= ' imagesrcset="' . esc_attr($srcset) . '"';
+                    if ($sizes !== '') $link .= ' imagesizes="' . esc_attr($sizes) . '"';
                 }
-                if ($hero_index < 0 && preg_match('~\swidth\s*=\s*["\']?(\d+)~i', $tag, $wm) && (int) $wm[1] >= self::HERO_MIN_WIDTH) {
-                    $hero_index = $i;
-                }
+                if (self::has_image_attr($hero_tag, 'crossorigin')) $link .= ' crossorigin="' . esc_attr(self::image_attr($hero_tag, 'crossorigin')) . '"';
+                if (self::has_image_attr($hero_tag, 'referrerpolicy')) $link .= ' referrerpolicy="' . esc_attr(self::image_attr($hero_tag, 'referrerpolicy')) . '"';
+                $head = self::insert_in_head($head, $link . '>');
             }
         }
-        if ($hero_index < 0) {
-            $hero_index = $first_index;
-        }
-
-        $i = -1;
-        $hero_tag = null;
-        $body = preg_replace_callback('~<img\b[^>]*>~i', function ($m) use (&$i, $hero_index, $lazy, &$hero_tag) {
-            $i++;
-            $tag = $m[0];
-            if ($i === $hero_index) {
-                $tag = preg_replace('~\sloading=(["\'])lazy\1~i', '', $tag);
-                if (!preg_match('~\sfetchpriority=~i', $tag)) {
-                    $tag = preg_replace('~^<img\b~i', '<img fetchpriority="high"', $tag);
-                }
-                $hero_tag = $tag;
-                return $tag;
-            }
-            if (!$lazy || preg_match(self::SKIP_CLASS, $tag)) {
-                return $tag;
-            }
-            if (!preg_match('~\sloading=~i', $tag)) {
-                $tag = preg_replace('~^<img\b~i', '<img loading="lazy"', $tag);
-            }
-            if (!preg_match('~\sdecoding=~i', $tag)) {
-                $tag = preg_replace('~^<img\b~i', '<img decoding="async"', $tag);
-            }
-            return $tag;
-        }, $body);
-
-        // Preload the hero in <head>.
-        if ($preload && $hero_tag !== null && preg_match('~\ssrc\s*=\s*(["\'])(.*?)\1~i', $hero_tag, $sm) && strpos($sm[2], 'data:') !== 0) {
-            $link = '<link rel="preload" as="image" fetchpriority="high" href="' . esc_attr(html_entity_decode($sm[2])) . '"';
-            if (preg_match('~\ssrcset\s*=\s*(["\'])(.*?)\1~i', $hero_tag, $ss)) {
-                $link .= ' imagesrcset="' . esc_attr(html_entity_decode($ss[2])) . '"';
-                if (preg_match('~\ssizes\s*=\s*(["\'])(.*?)\1~i', $hero_tag, $sz)) {
-                    $link .= ' imagesizes="' . esc_attr(html_entity_decode($sz[2])) . '"';
-                }
-            }
-            $link .= '>';
-            $head = self::insert_in_head($head, $link);
-        }
+        $body = $out;
         return $head . $body;
+    }
+
+    private static function image_attributes($tag)
+    {
+        preg_match_all('~\s+([^\s=<>/"\x27]+)(?:\s*=\s*(?:"([^"]*)"|\x27([^\x27]*)\x27|([^\s>]+)))?~', substr($tag, 4), $matches, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
+        $out = [];
+        foreach ($matches as $m) {
+            $key = strtolower($m[1]);
+            if (!array_key_exists($key, $out)) $out[$key] = html_entity_decode($m[2] ?? $m[3] ?? $m[4] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+        return $out;
+    }
+    private static function image_attr($tag, $key) { return self::image_attributes($tag)[$key] ?? ''; }
+    private static function has_image_attr($tag, $key) { return array_key_exists($key, self::image_attributes($tag)); }
+    private static function decorative_image($tag)
+    {
+        $a = self::image_attributes($tag);
+        $labels = implode(' ', [$a['src']??'', $a['class']??'', $a['id']??'', $a['alt']??'']);
+        return preg_match('~(?:^|[^a-z0-9])(?:logo|icon|avatar|favicon|emoji|badge|sprite)(?:[^a-z0-9]|$)~i',$labels) || strtolower($a['role']??'')==='presentation' || strtolower($a['aria-hidden']??'')==='true';
+    }
+    private static function image_candidate($tag)
+    {
+        $attrs = self::image_attributes($tag);
+        if ((class_exists('RL6_Settings') && isset($attrs['src']) && self::image_excluded($attrs['src'])) || preg_match(self::SKIP_CLASS, $tag) || isset($attrs['hidden']) || isset($attrs['data-src']) || isset($attrs['data-srcset'])) return false;
+        return isset($attrs['src']) && !preg_match('~^(?:data:|blob:|\s*$)~i', $attrs['src']);
+    }
+    private static function remove_lazy_attr($tag)
+    {
+        // Match whole attributes including their quoted values, so text inside another attribute is untouched.
+        return preg_replace_callback('~\s+([^\s=<>/"\x27]+)(?:\s*=\s*(?:"([^"]*)"|\x27([^\x27]*)\x27|([^\s>]+)))?~', static function($m) {
+            if (strtolower($m[1]) === 'loading' && strtolower(trim($m[2] ?? '', ' ')) === 'lazy') return '';
+            if (strtolower($m[1]) === 'loading' && preg_match('~^\s+loading\s*=\s*(?:"lazy"|\x27lazy\x27|lazy)$~iD', $m[0])) return '';
+            return $m[0];
+        }, $tag);
     }
 
     /** Lazy-load every iframe except the first one in the page. */
@@ -390,7 +514,7 @@ final class RL6_Frontend
     /** Preconnect to the CDN (when delivering) and to Google Fonts (when used). */
     private static function head_hints($html, $rewrite)
     {
-        if (!RL6_Settings::pref('preconnect')) {
+        if (!RL6_Optimization_Policy::pref('preconnect','preconnect')) {
             return $html;
         }
         $links = '';

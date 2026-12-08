@@ -56,6 +56,7 @@ final class RL6_Settings
         $c['token_update_ts'] = time();
         update_option(self::CONN_OPTION, $c, false);
         if (!hash_equals($api_token, self::api_token()) || self::did() !== $did) { return false; }
+        delete_option(RL6_API::RECONNECT_NOTICE);
         RL6_API::clear_auth_backoff();
         RL6_Status::clear_cache();
         delete_option(RL6_Status::LAST_OPTION);
@@ -74,17 +75,24 @@ final class RL6_Settings
         update_option(self::CONN_OPTION, $c, false);
         RL6_API::clear_auth_backoff();
         RL6_Status::clear_cache();
+        if (class_exists('RL6_Browser_Cache')) RL6_Browser_Cache::cleanup();
     }
 
     public static function prefs()
     {
         $defaults = [
             'cdn' => 1, 'lazy' => 1, 'dims' => 1, 'preload' => 1, 'cssbg' => 1,
-            'iframes' => 1, 'fonts' => 1, 'preconnect' => 1, 'wpextras' => 0,
+            'iframes' => 1, 'fonts' => 1, 'preconnect' => 1, 'wpextras' => 0, 'defer_js' => 0,
             'excl_pages' => '', 'excl_images' => '',
         ];
         $value = get_option(self::PREF_OPTION, []);
-        return array_merge($defaults, is_array($value) ? $value : []);
+        $prefs = array_merge($defaults, is_array($value) ? $value : []);
+        $last = get_option(RL6_Status::LAST_OPTION, []);
+        $prefs['html_minify'] = self::is_connected() && is_array($last) && !empty($last['html_minify']) ? 1 : 0;
+        foreach (['css_minify', 'font_preload', 'page_cache', 'browser_cache', 'js_minify'] as $key) {
+            $prefs[$key] = self::is_connected() && is_array($last) && !empty($last[$key]) ? 1 : 0;
+        }
+        return $prefs;
     }
 
     public static function pref($key)

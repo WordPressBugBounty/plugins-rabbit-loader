@@ -4,7 +4,7 @@ Tags: image cdn, lazy load, webp, pagespeed, core web vitals
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 5.0.1
+Stable tag: 5.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -94,6 +94,12 @@ RabbitLoader connects to its cloud services to provide image synchronization, CD
 PageSpeed Insights comparisons use Google's PageSpeed Insights service.
 
 == Changelog ==
+
+= 5.0.2 =
+* Improved JavaScript combination, async and delay optimization.
+* Improved JavaScript dependency handling.
+* Improved critical CSS and asynchronous CSS delivery.
+* Improved automatic optimization scheduling and compatibility.
 
 = 5.0.1 =
 * Connections from older plugin versions are renewed automatically. No reconnect needed.

@@ -210,16 +210,20 @@ final class RL6_Sync
      */
     public static function warm_home()
     {
-        update_option(self::WARM_TS, time(), false);
-        $res = wp_remote_get(home_url('/'), [
+        // Retry failed warmups after five minutes, without erasing confirmed observations.
+        update_option(self::WARM_TS, time() - self::WARM_EVERY + 300, false);
+        $res = wp_remote_get(add_query_arg('norl', '1', home_url('/')), [
             'timeout' => 15,
-            'redirection' => 3,
-            'headers' => ['Cache-Control' => 'no-cache', 'User-Agent' => 'RabbitLoader-Warmup/' . RL6_VERSION],
+            'redirection' => 0,
+            'headers' => ['Cache-Control' => 'no-cache, no-store', 'User-Agent' => 'RabbitLoader-Warmup/' . RL6_VERSION],
         ]);
-        if (is_wp_error($res) || (int) wp_remote_retrieve_response_code($res) !== 200) {
+        if (is_wp_error($res) || (int) wp_remote_retrieve_response_code($res) !== 200 || (string) wp_remote_retrieve_header($res, 'x-rabbitloader-bypass') !== '1') {
             return 0;
         }
-        $rels = RL6_Frontend::find_upload_rels((string) wp_remote_retrieve_body($res));
+        $html = (string) wp_remote_retrieve_body($res);
+        if (stripos($html, '<html') === false || stripos($html, '</html>') === false) return 0;
+        $rels = RL6_Frontend::find_upload_rels($html);
+        update_option(self::WARM_TS, time(), false);
         update_option('rl6_home_rels', $rels, false);
         self::enqueue($rels, self::PRIORITY_HOME);
         return count($rels);
@@ -236,11 +240,13 @@ final class RL6_Sync
             $summary['stopped'] = 'not_connected';
             return $summary;
         }
-        if (get_transient(self::LOCK)) {
+        global $wpdb;
+        $sync_lock = 'rl6_sync_' . md5(DB_NAME . ':' . $wpdb->options);
+        if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $sync_lock)) !== '1') {
             $summary['stopped'] = 'already_running';
             return $summary;
         }
-        set_transient(self::LOCK, 1, 2 * MINUTE_IN_SECONDS);
+        // The database advisory lock is released in finally, or on connection close.
 
         $done = [];   // rel paths uploaded this run (activity log only)
         $failed = []; // [rel, reason] refused or failed this run (activity log only)
@@ -307,7 +313,7 @@ final class RL6_Sync
                         $failed[] = [$item['rel'], 'url_owned_elsewhere'];
                     } elseif ($action === 'upload') {
 						$homepage = !empty($item['homepage']);
-						if (!$new_uploads_allowed && !$homepage) {
+						if (!$new_uploads_allowed) {
 							self::dequeue($item['rel']);
 							continue; // check-only: leave the original file in place and retry later
 						}
@@ -356,7 +362,7 @@ final class RL6_Sync
             }
             return $summary;
         } finally {
-            delete_transient(self::LOCK);
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $sync_lock));
             self::log_activity($summary, $done, $failed);
         }
     }
@@ -645,6 +651,7 @@ final class RL6_Sync
     /** Best-effort purge of common page caches so cached pages pick up CDN URLs. */
     public static function purge_page_caches()
     {
+        RL6_Page_Cache::invalidate();
         try {
             if (function_exists('rocket_clean_domain')) { rocket_clean_domain(); }                 // WP Rocket
             do_action('litespeed_purge_all');                                                      // LiteSpeed Cache
@@ -664,6 +671,7 @@ final class RL6_Sync
 
 	public static function purge_page_cache($url)
 	{
+        RL6_Page_Cache::invalidate();
 		try {
 			if (function_exists('rocket_clean_files')) { rocket_clean_files([$url]); }
 			do_action('litespeed_purge_url', $url);

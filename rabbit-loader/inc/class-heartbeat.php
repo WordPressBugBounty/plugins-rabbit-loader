@@ -47,6 +47,11 @@ final class RL6_Heartbeat
         update_option(self::LAST, ['ts' => time(), 'ok' => $ok ? 1 : 0], false);
         if ($ok) {
             RL6_Activity::add('heartbeat_ok');
+            // Hosts without remote-sync support still report on normal cron.
+            try {
+                $status=RL6_Status::get(true,true);
+                if(array_key_exists('optimization_policy',$status)){RL6_Optimization_Delivery::sync($status);RL6_Optimization_Policy::send_snapshot();}
+            } catch (\Throwable $e) { /* Do not alter heartbeat success. */ }
         } else {
             $why = is_wp_error($res) ? 'network' : (isset($res['body']['error']) ? (string) $res['body']['error'] : 'http_' . $res['code']);
             RL6_Activity::add('heartbeat_failed', '', $why);

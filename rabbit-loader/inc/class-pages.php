@@ -29,7 +29,7 @@ final class RL6_Pages
         $prev = isset($pages[$path]) ? $pages[$path] : null;
 
         // Avoid a database write on every view of a busy page.
-        if ($prev && ($now - (int) $prev['t']) < self::WRITE_EVERY && (int) $prev['n'] === count($rels)) {
+        if ($prev && ($now - (int) $prev['t']) < self::WRITE_EVERY && (int) $prev['n'] === count($rels) && ($prev['r'] ?? []) === array_slice($rels, 0, self::MAX_RELS)) {
             return;
         }
 

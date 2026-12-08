@@ -44,14 +44,35 @@ final class RL6_Performance {
             $s=self::state(); $did=RL6_Settings::did(); if (($s['did']??'')!==$did) { $s=[]; delete_option(self::CACHE); }
             $rows=array_values(array_filter(RL6_Pages::rows(200),function($r){return self::path_ok($r['path']) && $r['seen']>0;}));
             $prefs=[]; foreach (['cdn','lazy','dims','preload','iframes','fonts','cssbg','preconnect','wpextras'] as $k) $prefs[$k]=RL6_Settings::pref($k);
+            if (array_key_exists('html_minify', RL6_Status::get())) $prefs['html_minify']=RL6_Settings::pref('html_minify');
             $hash=hash('sha256',wp_json_encode([$rows,$prefs]));
             if (($s['hash']??'')!==$hash || time()-(int)($s['synced']??0)>86400) {
                 $r=self::request('POST','/v2/plugin/pages/sync',['pages'=>$rows,'settings'=>$prefs]);
                 if (!self::ok($r)) { $s['error']='Page sync failed'; update_option(self::STATE,$s,false); return false; }
                 $s['hash']=$hash; $s['synced']=time();
             }
-            $paths=array_column($rows,'path'); $key=self::key(); $kh=hash('sha256',$key); $ph=hash('sha256',wp_json_encode(RL6_Settings::prefs()));
-            $active=in_array(true,$prefs,true); $ready=$active && !RL6_Frontend::page_excluded('/') && wp_parse_url(home_url('/'),PHP_URL_PATH)==='/' && self::verify_bypass();
+            $paths=array_column($rows,'path');
+            // Advisory worker reports and parser results are fetched only in background sync.
+            try {
+                $analysisPaths=$paths;
+                if(class_exists('RL6_Optimization_Delivery')){
+                    $selected=array_values(array_intersect($paths,array_merge(RL6_Optimization_Delivery::discovery_paths('css'),RL6_Optimization_Delivery::discovery_paths('js'))));
+                    if($selected){
+                        $cursor=(int)get_option('rl6_delivery_analysis_cursor',0);$target=$selected[$cursor%count($selected)];$analysisPaths=[$target];
+                        // Keep the homepage in the normal refresh even while advanced
+                        // inventory discovery rotates through secondary pages.
+                        if(!empty(RL6_Status::get()['static_cdn_base'])&&in_array('/',$paths,true)&&$target!=='/')array_unshift($analysisPaths,'/');
+                        update_option('rl6_delivery_analysis_cursor',($cursor+1)%1000000,false);
+                        // One bounded anonymous render collects current dependency and
+                        // asset identities; discovery paths already bypass page cache.
+                        wp_remote_get(self::url($target),['timeout'=>15,'redirection'=>0,'limit_response_size'=>1024,'headers'=>['Cache-Control'=>'no-cache','X-RabbitLoader-Inventory'=>'1']]);
+                    }
+                }
+                RL6_Analysis::refresh($analysisPaths,$paths);
+            } catch (\Throwable $e) { /* original assets remain available */ }
+            if($test&&class_exists('RL6_Optimization_Delivery'))RL6_Optimization_Delivery::cron_sync();
+            $key=self::key(); $kh=hash('sha256',$key); $ph=hash('sha256',wp_json_encode(RL6_Settings::prefs()));
+            $active=in_array(true,$prefs,true) || RL6_Settings::pref('defer_js'); $ready=$active && !RL6_Status::paused() && !RL6_Frontend::page_excluded('/') && wp_parse_url(home_url('/'),PHP_URL_PATH)==='/' && self::verify_bypass();
             $event='periodic';
             if ($key!=='' && ($s['key_hash']??'')!==$kh) $event='key_connected';
             elseif (empty($s['did'])) $event='connected';

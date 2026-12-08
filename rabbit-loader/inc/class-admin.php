@@ -13,7 +13,7 @@ final class RL6_Admin
         'grace' => 'Your RabbitLoader payment is overdue. Image delivery continues for now; please update your billing to avoid suspension.',
         'suspended' => 'Your RabbitLoader account is suspended. Images are served from your own server and new uploads are paused. Update your billing to restore service.',
         'free_plan' => 'This site is on the RabbitLoader Free plan.',
-		'image_limit' => 'Image limit reached: your homepage stays optimized; other new images stay on your server. Upgrade to optimize more.',
+		'image_limit' => 'Image limit reached. Existing optimized images stay on the CDN; new images stay on your server. Upgrade to optimize more.',
         'storage_limit' => 'This site has reached its RabbitLoader storage limit. New images are not being uploaded to the CDN.',
         'pageview_limit' => 'This site has reached its RabbitLoader pageview limit for this period. Images are served from your own server until the period resets or you upgrade.',
         'quota_exhausted' => 'RabbitLoader quota is exhausted for this site. Images are served from your own server.',
@@ -27,12 +27,35 @@ final class RL6_Admin
         'cdn' => ['images', 'Image CDN', 'Upload images automatically and serve them from the RabbitLoader CDN in WebP/AVIF. Homepage first.'],
         'lazy' => ['images', 'Lazy-load images', 'Images below the fold load as the visitor scrolls. The main (hero) image is never lazy.'],
         'dims' => ['images', 'Add image width and height', 'Stops the page jumping while images load (better CLS score).'],
-        'preload' => ['images', 'Preload the main image', 'The largest image at the top of each page starts loading first (better LCP score).'],
+        'preload' => ['images', 'Preload the main image', 'Prioritize a measured LCP image when available; avoid speculative logo preloads.'],
         'cssbg' => ['images', 'Background images in CSS files', 'Serves background images from theme and page-builder CSS (e.g. Elementor) through the CDN.'],
         'iframes' => ['media', 'Lazy-load videos and iframes', 'YouTube and other embeds load when scrolled into view. The first embed on a page loads normally.'],
         'fonts' => ['media', 'Show text while Google Fonts load', 'Text appears straight away in a fallback font (font-display: swap).'],
         'preconnect' => ['media', 'Connect early to the CDN and font servers', 'Saves the first connection time on every page (preconnect).'],
+        'page_cache' => ['media', 'Public page disk cache', 'Cache explicitly approved public pages for two minutes.'],
+        'browser_cache' => ['media', 'Browser cache for generated assets', 'Immutable caching for generated assets on approved Apache hosts.'],
+        'js_minify' => ['media', 'Minify JavaScript', 'Automatically minify eligible classic scripts when analyzed; original scripts remain the fallback.'],
+        'css_minify' => ['media', 'Minify CSS', 'Create smaller copies of supported local stylesheets.'],
+        'font_preload' => ['media', 'Preload approved fonts', 'Preload up to two explicitly selected WOFF2 fonts.'],
+        'html_minify' => ['media', 'Minify HTML', 'Reduce HTML markup size while preserving text and scripts.'],
+        'defer_js' => ['media', 'Defer JavaScript (experimental)', 'WordPress 6.3+ only. Defer eligible local footer scripts using native dependency handling.'],
+        'js_delay' => ['media', 'Delay JavaScript', 'Delay independently validated scripts until interaction or timeout.'],
+        'js_combine' => ['media', 'Combine JavaScript', 'Combine compatible scripts after validation.'],
+        'js_async' => ['media', 'Async JavaScript', 'Load independently validated scripts asynchronously.'],
+        'js_preload' => ['media', 'Preload JavaScript', 'Prioritize selected validated script downloads.'],
+        'css_combine' => ['media', 'Combine CSS', 'Combine adjacent compatible stylesheets after validation.'],
+        'critical_css' => ['media', 'Critical CSS', 'Automatically publish CSS that passes desktop and mobile safety validation.'],
+        'async_css' => ['media', 'Asynchronous CSS', 'Load validated styles asynchronously after critical CSS is available.'],
         'wpextras' => ['media', 'Remove WordPress emoji and embed scripts', 'Two small scripts most sites don\'t need.'],
+    ];
+
+    const API_TOGGLES = [
+        'html_minify' => 'html-minify',
+        'css_minify' => 'css-minify',
+        'font_preload' => 'font-preload',
+        'page_cache' => 'page-cache',
+        'browser_cache' => 'browser-cache',
+        'js_minify' => 'js-minify',
     ];
 
     const TABS = ['overview', 'pages', 'settings'];
@@ -45,12 +68,24 @@ final class RL6_Admin
         'cdn' => ['Image CDN', 'WebP and AVIF from the edge', 'globe'],
         'lazy' => ['Lazy load', 'Images load as visitors scroll', 'download'],
         'dims' => ['Image sizes', 'No layout shift while loading', 'frame'],
-        'preload' => ['Preload main image', 'The hero image shows first', 'bolt'],
+        'preload' => ['Preload main image', 'Measured priority when available', 'bolt'],
         'iframes' => ['Videos and iframes', 'Embeds load on scroll', 'video'],
         'fonts' => ['Fonts', 'Text shows instantly', 'type'],
         'cssbg' => ['CSS backgrounds', 'Theme and builder images via CDN', 'palette'],
+        'page_cache' => ['Public page disk cache', 'Cache explicitly approved public pages for two minutes.', 'code'],
+        'browser_cache' => ['Browser cache for generated assets', 'Immutable caching for generated assets on approved Apache hosts.', 'code'],
+        'js_minify' => ['Minify JavaScript', 'Automatically minify eligible classic scripts when analyzed; original scripts remain the fallback.', 'code'],
+        'css_minify' => ['CSS minification', 'Reduce supported CSS file sizes', 'code'],
+        'font_preload' => ['Font preloading', 'Preload explicitly selected fonts', 'type'],
+        'html_minify' => ['HTML minification', 'Reduce HTML markup size', 'code'],
         'defer_js' => ['Defer JavaScript', 'Scripts run after content', 'code'],
+        'js_delay' => ['Delay JavaScript', 'Delay validated independent scripts', 'code'],
+        'js_combine' => ['Combine JavaScript', 'Merge compatible scripts', 'code'],
+        'js_async' => ['Async JavaScript', 'Load validated independent scripts asynchronously', 'code'],
+        'js_preload' => ['Preload JavaScript', 'Prioritize selected script downloads', 'code'],
+        'css_combine' => ['Combine CSS', 'Merge compatible stylesheets', 'brush'],
         'critical_css' => ['Critical CSS', 'Top of the page appears instantly', 'brush'],
+        'async_css' => ['Asynchronous CSS', 'Validated styles load without blocking rendering', 'brush'],
     ];
 
     /** Inline stroke icons (24px viewBox), drawn at 18px. */
@@ -67,6 +102,9 @@ final class RL6_Admin
         'type' => '<path d="M4 20 10 4l6 16M6.5 14h7M17 20h4"/>',
         'palette' => '<path d="M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3 3h-2a2 2 0 0 0-1 3.7A1.5 1.5 0 0 1 12 21z"/><circle cx="7.5" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="11" r="1"/>',
         'code' => '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16"/>',
+        'code_square' => '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m9 9-3 3 3 3M15 9l3 3-3 3"/>',
+        'document' => '<path d="M14 3v5h5M6 3h8l5 5v13H6zM9 13h6M9 17h6"/>',
+        'database' => '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
         'brush' => '<path d="M3 21v-4a4 4 0 1 1 4 4H3zM21 3A16 16 0 0 0 8.4 13.6M21 3a16 16 0 0 1-10.6 12.6"/>',
         'external' => '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
         'refresh' => '<path d="M20 11A8 8 0 0 0 5.6 6.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.4 4.4L20 16M20 20v-4h-4"/>',
@@ -97,6 +135,8 @@ final class RL6_Admin
         add_action('admin_post_rl6_sync_now', [__CLASS__, 'action_sync_now']);
         add_action('wp_ajax_rl6_sync_step', [__CLASS__, 'ajax_sync_step']);
         add_action('wp_ajax_rl6_toggle_pref', [__CLASS__, 'ajax_toggle_pref']);
+        add_action('admin_post_rl6_browser_cache_probe', [__CLASS__, 'browser_cache_probe']);
+        add_action('wp_ajax_rl6_toggle_page_pref', [__CLASS__, 'ajax_toggle_page_pref']);
         add_action('admin_post_rl6_refresh', [__CLASS__, 'action_refresh']);
         add_action('admin_post_rl6_disconnect', [__CLASS__, 'action_disconnect']);
 		add_action('admin_post_rl6_pause', [__CLASS__, 'action_pause']);
@@ -149,6 +189,7 @@ final class RL6_Admin
                 'ajaxUrl' => admin_url('admin-ajax.php'),
                 'nonce' => wp_create_nonce('rl6_sync_step'),
                 'toggleNonce' => wp_create_nonce('rl6_toggle_pref'),
+                'pageToggleNonce' => wp_create_nonce('rl6_toggle_page_pref'),
             ]);
         }
         // Also load for connected sites: an administrator may choose another account
@@ -163,11 +204,11 @@ final class RL6_Admin
         ]);
     }
 
-    /** Version string that changes whenever the file changes (busts browser caches). */
+    /** Content version survives ZIP extraction timestamps and intermediary caches. */
     private static function asset_ver($rel)
     {
-        $t = @filemtime(RL6_DIR . $rel);
-        return RL6_VERSION . '.' . ($t ? $t : '0');
+        $hash = @hash_file('sha256', RL6_DIR . $rel);
+        return RL6_VERSION . '.' . ($hash ? substr($hash, 0, 12) : '0');
     }
 
     public static function notices()
@@ -290,14 +331,7 @@ final class RL6_Admin
         }
 
         if (!$connected) {
-            self::render_alerts([[
-                'level' => 'warning',
-                'title' => __('This site isn\'t connected to RabbitLoader yet.', 'rabbitloader'),
-                'text' => __('Connect it to start optimizing images.', 'rabbitloader'),
-                'connect' => __('Get started', 'rabbitloader'),
-            ]]);
-            echo '<p id="rl5-connect-status" class="rl6-status-msg" aria-live="polite"></p>';
-            echo '<p class="rl6-intro">' . esc_html__('RabbitLoader serves your images from a global CDN in WebP and AVIF, lazy-loads images and embeds, and shows text while fonts load, so your pages appear faster.', 'rabbitloader') . '</p>';
+            self::render_connect_card();
             echo '</div>';
             return;
         }
@@ -348,6 +382,28 @@ final class RL6_Admin
         echo '<hr class="wp-header-end">';
     }
 
+    /** Not-connected screen: one centred sign-in card. connect.js binds the .rl6-connect-trigger button. */
+    private static function render_connect_card()
+    {
+        echo '<section class="rl6-card rl6-connect-card" aria-labelledby="rl6-h-connect">';
+        printf('<img class="rl6-connect-card__logo" src="%s" alt="" width="56" height="56">', esc_url(RL6_URL . 'admin/mark.svg'));
+        echo '<h2 id="rl6-h-connect" class="rl6-connect-card__title">' . esc_html__('Connect RabbitLoader', 'rabbitloader') . '</h2>';
+        echo '<p class="rl6-connect-card__text">' . esc_html__('Sign in to your RabbitLoader account to start optimizing this site.', 'rabbitloader') . '</p>';
+        echo '<ul class="rl6-connect-card__points">';
+        foreach ([
+            __('Images served from the CDN in WebP and AVIF', 'rabbitloader'),
+            __('Lazy loading for images and embeds', 'rabbitloader'),
+            __('Text shows straight away while fonts load', 'rabbitloader'),
+        ] as $point) {
+            echo '<li>' . esc_html($point) . '</li>';
+        }
+        echo '</ul>';
+        self::connect_button(__('Connect RabbitLoader', 'rabbitloader'), 'rl6-btn rl6-btn--primary rl6-connect-card__button');
+        echo '<p id="rl5-connect-status" class="rl6-status-msg rl6-connect-card__status" aria-live="polite"></p>';
+        echo '<p class="rl6-label">' . esc_html__('Sign-in happens in a separate RabbitLoader window.', 'rabbitloader') . '</p>';
+        echo '</section>';
+    }
+
     /** Native V3 connection (new account, reconnect, or switch account). */
     private static function connect_button($label, $class)
     {
@@ -367,11 +423,15 @@ final class RL6_Admin
         }
         self::render_stats($n);
         echo '<div class="rl6-overview-main">';
+        // Left column: homepage performance (AJAX-replaced as a whole by
+        // performance-panel.js), then site-wide controls and maintenance actions.
         echo '<div class="rl6-overview-performance">';
         RL6_Performance::overview_ui();
+        self::render_opt_grid($s);
+        self::render_maintenance_actions($s);
         echo '</div><div class="rl6-overview-side">';
         self::render_plan_card($s, $n);
-		self::render_control_preview($s);
+        self::render_technical_details($s, $n);
         echo '</div></div>';
         self::render_pages_preview();
         self::render_image_summary($s, $n);
@@ -404,15 +464,277 @@ final class RL6_Admin
         echo '<p class="rl6-label rl6-plan-note">' . esc_html(sprintf(__('%s images confirmed locally on CDN', 'rabbitloader'), $n['cdn'])) . '</p></section>';
     }
 
-    private static function render_control_preview($status)
+    /** Compact maintenance row below the site-wide controls. Same forms, nonces and confirmations as before. */
+    private static function render_maintenance_actions($status)
     {
-		$paused = !empty($status['paused']);
-        echo '<section class="rl6-card rl6-pane rl6-controls-preview"><h2 class="rl6-h2">' . esc_html__('Optimization controls', 'rabbitloader') . '</h2>';
-		echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="rl6_pause"><input type="hidden" name="paused" value="'.($paused?'0':'1').'">'; wp_nonce_field('rl6_pause');
-		echo '<button class="rl6-btn rl6-btn--outline">'.esc_html($paused ? __('Resume optimization', 'rabbitloader') : __('Pause optimization', 'rabbitloader')).'</button></form>';
-		echo '<p class="rl6-label rl6-mode-description">'.esc_html($paused ? __('Optimization is paused. Stored images are retained.', 'rabbitloader') : __('Optimization is active for public visitors.', 'rabbitloader')).'</p>';
-		self::action_button('rl6_purge', __('Purge optimization cache', 'rabbitloader'), 'rl6-btn rl6-btn--danger-quiet', __('Purge cached optimization files?', 'rabbitloader'));
-		echo '</section>';
+        $paused = !empty($status['paused']);
+        echo '<section class="rl6-card rl6-maint" aria-labelledby="rl6-h-maint">';
+        echo '<div class="rl6-maint__text"><h2 id="rl6-h-maint" class="rl6-maint__title">' . esc_html__('Maintenance', 'rabbitloader') . '</h2>';
+        echo '<p class="rl6-label rl6-mode-description"><span class="rl6-dot rl6-dot--' . ($paused ? 'neutral' : 'ok') . '" aria-hidden="true"></span> ' . esc_html($paused ? __('Optimization is paused. Stored images are retained.', 'rabbitloader') : __('Optimization is active for public visitors.', 'rabbitloader')) . '</p></div>';
+        echo '<div class="rl6-maint__actions">';
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" class="rl6-inline"><input type="hidden" name="action" value="rl6_pause"><input type="hidden" name="paused" value="' . ($paused ? '0' : '1') . '">';
+        wp_nonce_field('rl6_pause');
+        echo '<button class="rl6-btn rl6-btn--outline">' . esc_html($paused ? __('Resume optimization', 'rabbitloader') : __('Pause optimization', 'rabbitloader')) . '</button></form> ';
+        self::action_button('rl6_purge', __('Purge optimization cache', 'rabbitloader'), 'rl6-btn rl6-btn--danger-quiet', __('Purge cached optimization files?', 'rabbitloader'));
+        echo '</div></section>';
+    }
+
+    /** Browser cache probe result (read only), or null when never measured. */
+    private static function browser_cache_diagnostic()
+    {
+        return class_exists('RL6_Browser_Cache') && method_exists('RL6_Browser_Cache', 'diagnostics') ? RL6_Browser_Cache::diagnostics() : null;
+    }
+
+    /** One-line browser cache verification text, built from the same fields as before. */
+    private static function browser_cache_text($diagnostic)
+    {
+        if (!$diagnostic) {
+            return __('Browser cache policy not yet measured.', 'rabbitloader');
+        }
+        $message = ucfirst(str_replace('_', ' ', $diagnostic['status']));
+        if (isset($diagnostic['effective'])) $message .= ' · public max-age ' . (int) $diagnostic['effective']['max_age'] . ' seconds' . ($diagnostic['effective']['immutable'] ? ', immutable' : '');
+        if (isset($diagnostic['reason'])) $message .= ' · ' . str_replace('_', ' ', $diagnostic['reason']);
+        return $message . ' · ' . wp_date('M j, Y H:i', $diagnostic['checked_at']);
+    }
+
+    /** Plain words for RL6_Optimization_Delivery::sync_report() bundle states. None of them means live delivery is confirmed. */
+    const BUNDLE_STATE_TEXT = [
+        'installed_not_live_verified' => 'Installed · live delivery not verified',
+        'unavailable' => 'Not published',
+        'unknown' => 'Not reported',
+        'locally_cleared' => 'Cleared locally',
+        'awaiting_reanalysis_after_site_change' => 'Awaiting re-analysis after site change',
+        'temporarily_unavailable' => 'Temporarily unavailable',
+        'missing_plan' => 'No installed plan',
+        'receipt_mismatch_or_local_plan' => 'Receipt mismatch or local plan',
+        'revision_mismatch' => 'Revision mismatch',
+        'record_not_allowed' => 'Installed plan not permitted',
+        'expired' => 'Expired',
+    ];
+
+    /**
+     * Customer label for CSS or JS delivery: [Ready|Awaiting analysis|Analysis in progress|Disabled|Paused|Verification pending, note].
+     * "Ready" requires delivery evidence (an observed emission on the homepage); an installed plan alone
+     * is only "Verification pending". CSS has no public delivery evidence here, so it never reports Ready.
+     */
+    private static function delivery_customer_status($kind, $s, $config, $report)
+    {
+        if (!empty($s['paused'])) return [__('Paused', 'rabbitloader'), ''];
+        if (!is_array($config)) return [__('Verification pending', 'rabbitloader'), __('Optimization settings not synced yet', 'rabbitloader')];
+        $features = $kind === 'js' ? RL6_Optimization_Delivery::JS_FEATURES : array_values(array_diff(RL6_Optimization_Delivery::FEATURES, RL6_Optimization_Delivery::JS_FEATURES));
+        $enabled = array_values(array_filter($features, function ($f) use ($config) { return !empty($config['desired'][$f]); }));
+        if (!$enabled) return [__('Disabled', 'rabbitloader'), ''];
+        $b = is_array($report) ? ($report['bundles'][$kind] ?? null) : null;
+        $state = is_array($b) ? (string) ($b['state'] ?? 'unknown') : 'unknown';
+        if ($state === 'installed_not_live_verified') {
+            if ($kind === 'js') {
+                foreach ($enabled as $f) {
+                    if (RL6_Optimization_Delivery::js_status_label($f) === 'Applied (last observed)') return [__('Ready', 'rabbitloader'), __('Delivery observed on the homepage', 'rabbitloader')];
+                }
+            }
+            return [__('Verification pending', 'rabbitloader'), __('Plan installed; delivery not yet observed', 'rabbitloader')];
+        }
+        if (in_array($state, ['receipt_mismatch_or_local_plan', 'record_not_allowed'], true)) {
+            return [__('Verification pending', 'rabbitloader'), ''];
+        }
+        // No usable plan yet. A fresh-analysis request that the poller has already
+        // picked up (polled, not complete) is in progress; otherwise it is waiting.
+        $polling = false;
+        foreach ((array) (is_array($report) ? ($report['document_drift'] ?? []) : []) as $row) {
+            if (is_array($row) && empty($row['complete']) && (int) ($row['polled_at'] ?? 0) > 0) { $polling = true; break; }
+        }
+        $note = $state === 'awaiting_reanalysis_after_site_change' ? __('Site code change detected', 'rabbitloader') : '';
+        return [$polling ? __('Analysis in progress', 'rabbitloader') : __('Awaiting analysis', 'rabbitloader'), $note];
+    }
+
+    /** Customer label for browser caching, from the status flag and the last probe result. */
+    private static function browser_cache_customer_status($s, $diagnostic)
+    {
+        if (!array_key_exists('browser_cache', $s)) return [__('Disabled', 'rabbitloader'), __('Not available for this site', 'rabbitloader')];
+        if (empty($s['browser_cache'])) return [__('Disabled', 'rabbitloader'), ''];
+        if (!empty($s['paused'])) return [__('Paused', 'rabbitloader'), ''];
+        $status = is_array($diagnostic) ? $diagnostic['status'] : null;
+        if ($status === 'verified') return [__('Ready', 'rabbitloader'), wp_date('M j, Y H:i', $diagnostic['checked_at'])];
+        if ($status === null || in_array($status, ['pending_probe', 'status_unverified', 'probe_failed'], true)) return [__('Verification pending', 'rabbitloader'), ''];
+        // disabled, unsupported_server, foreign_rules, host_managed, uploads_unavailable, excluded_or_unsupported
+        return [__('Disabled', 'rabbitloader'), $status === 'disabled' ? '' : __('Existing host policy kept', 'rabbitloader')];
+    }
+
+    /**
+     * Right column under Current plan: concise, structured diagnostics with expandable detail.
+     * Read only. Copy text excludes tokens, connection hashes and account identifiers.
+     */
+    private static function render_technical_details($s, $n)
+    {
+        $ok = !self::token_invalid();
+        $hb = class_exists('RL6_Heartbeat') ? RL6_Heartbeat::last() : null;
+        $hb_text = $hb
+            ? sprintf($hb['ok'] ? __('Heartbeat OK %s ago', 'rabbitloader') : __('Heartbeat failed %s ago', 'rabbitloader'), human_time_diff($hb['ts']))
+            : __('No heartbeat yet', 'rabbitloader');
+        $policy_rev = class_exists('RL6_Optimization_Policy') ? RL6_Optimization_Policy::remote_revision() : null;
+        $config = class_exists('RL6_Optimization_Delivery') ? RL6_Optimization_Delivery::config() : null;
+        $report = null;
+        if (class_exists('RL6_Optimization_Delivery')) {
+            try { $report = RL6_Optimization_Delivery::sync_report($s, true); } catch (\Throwable $e) { $report = null; }
+        }
+        $diagnostic = self::browser_cache_diagnostic();
+        $cache_available = array_key_exists('browser_cache', $s);
+        $cache_text = !$cache_available ? __('Not available for this site', 'rabbitloader') : (empty($s['browser_cache']) ? __('Off', 'rabbitloader') . ' · ' . self::browser_cache_text($diagnostic) : self::browser_cache_text($diagnostic));
+        $static_counts = null;
+        if (class_exists('RL6_Static_CDN') && !empty($s['static_cdn_base'])) {
+            $static_counts = RL6_Static_CDN::receipt_summary($s, '/');
+        }
+        $static_text = $static_counts === null
+            ? __('Not configured', 'rabbitloader')
+            : sprintf('%d JS · %d CSS · %d generated JS', (int) $static_counts['original'], (int) $static_counts['css'], (int) ($static_counts['minify'] + $static_counts['combine']));
+
+        $bundle_value = function ($kind) use ($report) {
+            $b = is_array($report) ? ($report['bundles'][$kind] ?? null) : null;
+            if (!is_array($b)) return [__('Not reported', 'rabbitloader'), ''];
+            $rev = is_int($b['published_revision'] ?? null) ? 'r' . $b['published_revision'] : '—';
+            if (is_int($b['receipt_revision'] ?? null) && ($b['receipt_revision'] !== ($b['published_revision'] ?? null))) $rev .= ' · receipt r' . $b['receipt_revision'];
+            $state = (string) ($b['state'] ?? 'unknown');
+            return [$rev, self::BUNDLE_STATE_TEXT[$state] ?? str_replace('_', ' ', $state)];
+        };
+        $css = $bundle_value('css');
+        $js = $bundle_value('js');
+        $css_status = self::delivery_customer_status('css', $s, $config, $report);
+        $js_status = self::delivery_customer_status('js', $s, $config, $report);
+        $cache_status = self::browser_cache_customer_status($s, $diagnostic);
+
+        // Customer-facing summary. [label, value, note, data-rl6-num key]
+        $rows = [
+            [__('Plugin version', 'rabbitloader'), RL6_VERSION, '', ''],
+            [__('Connection', 'rabbitloader'), $ok ? __('Verified', 'rabbitloader') : __('Disconnected', 'rabbitloader'), $ok ? '' : __('Reconnect to keep optimizing', 'rabbitloader'), ''],
+            [__('CSS optimization', 'rabbitloader'), $css_status[0], $css_status[1], ''],
+            [__('JavaScript optimization', 'rabbitloader'), $js_status[0], $js_status[1], ''],
+            [__('Browser caching', 'rabbitloader'), $cache_status[0], $cache_status[1], ''],
+            [__('Last sync', 'rabbitloader'), $n['last_synced'], '', 'last_synced'],
+        ];
+        // Internal values, shown only inside Advanced diagnostics.
+        $internal = [
+            [__('Policy revision', 'rabbitloader'), $policy_rev === null ? __('Not synced', 'rabbitloader') : 'r' . $policy_rev],
+            [__('Delivery config revision', 'rabbitloader'), is_array($config) ? 'r' . (int) $config['revision'] : __('Not available', 'rabbitloader')],
+            [__('CSS bundle revision', 'rabbitloader'), $css[0] . ($css[1] !== '' ? ' · ' . $css[1] : '')],
+            [__('JS bundle revision', 'rabbitloader'), $js[0] . ($js[1] !== '' ? ' · ' . $js[1] : '')],
+            [__('Heartbeat', 'rabbitloader'), $hb_text],
+            [__('Static CDN receipts', 'rabbitloader'), $static_text . ($static_counts === null ? '' : ' (homepage · verified receipts, not confirmed delivery)')],
+        ];
+
+        $copy = [
+            'RabbitLoader diagnostics',
+            'Generated: ' . wp_date('Y-m-d H:i:s T'),
+            'Site: ' . (string) wp_parse_url(home_url(), PHP_URL_HOST),
+            'WordPress: ' . get_bloginfo('version') . ' · PHP: ' . PHP_VERSION,
+            'Optimization: ' . (empty($s['paused']) ? 'active' : 'paused'),
+        ];
+        foreach ($rows as $r) {
+            $copy[] = $r[0] . ': ' . $r[1] . ($r[2] !== '' ? ' (' . $r[2] . ')' : '');
+        }
+        $copy[] = '';
+        $copy[] = '[Revisions and connection]';
+        foreach ($internal as $r) {
+            $copy[] = $r[0] . ': ' . $r[1];
+        }
+
+        echo '<section class="rl6-card rl6-pane rl6-tech" aria-labelledby="rl6-h-tech">';
+        echo '<div class="rl6-head"><h2 id="rl6-h-tech" class="rl6-h2">' . esc_html__('Technical details', 'rabbitloader') . '</h2></div>';
+        echo '<dl class="rl6-tech__list">';
+        foreach ($rows as $r) {
+            echo '<div class="rl6-tech__row"><dt>' . esc_html($r[0]) . '</dt><dd><span' . ($r[3] !== '' ? ' data-rl6-num="' . esc_attr($r[3]) . '"' : '') . '>' . esc_html($r[1]) . '</span>';
+            if ($r[2] !== '') echo '<small>' . esc_html($r[2]) . '</small>';
+            echo '</dd></div>';
+        }
+        echo '</dl>';
+
+        // ---- advanced details: every per-page diagnostic previously shown in Optimization controls.
+        echo '<details class="rl6-tech__more"><summary>' . esc_html__('Advanced diagnostics', 'rabbitloader') . '</summary><div class="rl6-tech__body">';
+
+        echo '<h3>' . esc_html__('Revisions and connection', 'rabbitloader') . '</h3><ul class="rl6-tech__lines">';
+        foreach ($internal as $r) echo '<li>' . esc_html($r[0] . ': ' . $r[1]) . '</li>';
+        echo '</ul>';
+
+        echo '<h3>' . esc_html__('Optimization bundles', 'rabbitloader') . '</h3>';
+        $copy[] = '';
+        $copy[] = '[Optimization bundles]';
+        if (is_array($report)) {
+            $lines = [
+                'Page cache status verified: ' . (!empty($report['verified_status']) ? 'yes' : 'no'),
+            ];
+            foreach (['css' => 'CSS', 'js' => 'JS'] as $kind => $label) {
+                $b = $report['bundles'][$kind] ?? null;
+                if (!is_array($b)) continue;
+                $exp = is_int($b['expires_at'] ?? null) ? wp_date('M j, Y H:i', $b['expires_at']) : '—';
+                $lines[] = $label . ' · state ' . str_replace('_', ' ', (string) ($b['state'] ?? 'unknown'))
+                    . ' · published ' . (is_int($b['published_revision'] ?? null) ? 'r' . $b['published_revision'] : '—')
+                    . ' · receipt ' . (is_int($b['receipt_revision'] ?? null) ? 'r' . $b['receipt_revision'] : '—')
+                    . ' (' . str_replace('_', ' ', (string) ($b['receipt_state'] ?? 'none')) . ')'
+                    . ' · plan ' . (!empty($b['plan_present']) ? 'present' : 'absent')
+                    . ' · receipt matches ' . (!empty($b['receipt_matches']) ? 'yes' : 'no')
+                    . ' · record allowed ' . (!empty($b['allowed_record']) ? 'yes' : 'no')
+                    . ' · expires ' . $exp;
+                $pages = array_map('strval', (array) ($b['pages'] ?? []));
+                if ($pages) $lines[] = $label . ' plan pages: ' . implode(', ', array_slice($pages, 0, 20)) . (count($pages) > 20 ? ' …' : '');
+            }
+            $drift = (array) ($report['document_drift'] ?? []);
+            if ($drift) {
+                $complete = 0;
+                foreach ($drift as $d) { if (is_array($d) && !empty($d['complete'])) $complete++; }
+                $lines[] = sprintf('Document change observations: %d page(s), %d complete', count($drift), $complete);
+            }
+            if (is_array($config)) {
+                $on = array_keys(array_filter((array) $config['desired']));
+                $lines[] = 'Requested delivery features: ' . ($on ? implode(', ', $on) : 'none');
+            }
+            echo '<ul class="rl6-tech__lines">';
+            foreach ($lines as $line) { echo '<li>' . esc_html($line) . '</li>'; $copy[] = $line; }
+            echo '</ul>';
+        } else {
+            echo '<p class="rl6-label">' . esc_html__('Bundle report unavailable.', 'rabbitloader') . '</p>';
+            $copy[] = 'Bundle report unavailable.';
+        }
+
+        echo '<h3>' . esc_html__('Cache policies', 'rabbitloader') . '</h3><ul class="rl6-tech__lines">';
+        $copy[] = '';
+        $copy[] = '[Cache policies]';
+        $cache_lines = ['Browser caching (generated CSS/JS): ' . $cache_text];
+        if ($cache_available) $cache_lines[] = 'Existing host policy is preserved if automatic configuration cannot be verified. Reload to see the latest probe.';
+        if (class_exists('RL6_CSS_Delivery') && method_exists('RL6_CSS_Delivery', 'retention_status')) {
+            $ret = RL6_CSS_Delivery::retention_status();
+            $cache_lines[] = 'Generated asset retention: ' . str_replace('_', ' ', (string) $ret['policy']) . ' · ' . str_replace('_', ' ', (string) $ret['state'])
+                . ($ret['files'] !== null ? ' · ' . (int) $ret['files'] . ' / ' . (int) $ret['limit'] . ' files, ' . size_format((int) $ret['bytes'], 1) : '');
+        }
+        foreach ($cache_lines as $line) { echo '<li>' . esc_html($line) . '</li>'; $copy[] = $line; }
+        echo '</ul>';
+
+        echo '<h3>' . esc_html__('Static asset CDN', 'rabbitloader') . '</h3><ul class="rl6-tech__lines">';
+        $copy[] = '';
+        $copy[] = '[Static asset CDN]';
+        $cdn_lines = [];
+        if ($static_counts !== null) {
+            $cdn_lines[] = 'Static CDN homepage receipts: ' . (int) $static_counts['original'] . ' original JS, ' . (int) $static_counts['css'] . ' CSS, ' . (int) ($static_counts['minify'] + $static_counts['combine']) . ' generated JS (verified, not necessarily delivered).';
+        }
+        if (class_exists('RL6_Static_CDN') && class_exists('RL6_Analysis')) {
+            $diag = get_option(RL6_Analysis::DIAGNOSTICS, []);
+            if (is_array($diag) && ($diag['did'] ?? null) === RL6_Settings::did()) {
+                foreach ((array) ($diag['rows'] ?? []) as $path => $row) {
+                    $reason = $row['static_cdn'] ?? '';
+                    if (!is_string($reason) || !preg_match('/^[a-z0-9_]{1,80}$/D', $reason)) continue;
+                    $cdn_lines[] = 'Static asset CDN · ' . $path . ' · ' . str_replace('_', ' ', $reason) . ' · ' . wp_date('M j, Y H:i', (int) ($diag['updated_at'] ?? 0));
+                    $d = $row['static_cdn_details'] ?? null;
+                    if (is_array($d)) $cdn_lines[] = 'CSS CDN · ' . (!empty($d['css_enabled']) ? 'enabled' : 'disabled or denied') . ' · ' . (int) ($d['css_report'] ?? 0) . ' reported, ' . (int) ($d['css_local'] ?? 0) . ' local matches, ' . (int) ($d['css_due'] ?? 0) . ' due, ' . (int) ($d['css_attempted'] ?? 0) . ' attempted, ' . (int) ($d['css_published'] ?? 0) . ' published, ' . (int) ($d['css_cooldown'] ?? 0) . ' cooling down · ' . str_replace('_', ' ', (string) ($d['css_last_result'] ?? ''));
+                }
+            }
+        }
+        if (!$cdn_lines) $cdn_lines[] = 'No static asset CDN observations yet.';
+        foreach ($cdn_lines as $line) { echo '<li>' . esc_html($line) . '</li>'; $copy[] = $line; }
+        echo '</ul>';
+        echo '</div></details>';
+
+        echo '<p class="rl6-label rl6-tech__note">' . esc_html__('Receipts and installed plans confirm storage only; they are not proof of live delivery.', 'rabbitloader') . '</p>';
+        echo '<div class="rl6-tech__actions"><button type="button" class="rl6-btn rl6-btn--outline" data-rl6-copy-diag hidden>' . esc_html__('Copy diagnostics', 'rabbitloader') . '</button><span id="rl6-diag-msg" class="rl6-status-msg" role="status" aria-live="polite"></span></div>';
+        echo '<textarea id="rl6-diag-text" class="rl6-diag-text" readonly hidden aria-hidden="true" tabindex="-1">' . esc_textarea(implode("\n", $copy)) . '</textarea>';
+        echo '</section>';
     }
 
     /** Website identity and sync state in the shared header. */
@@ -430,6 +752,8 @@ final class RL6_Admin
             '<span class="rl6-dot rl6-dot--' . ($ok ? 'ok' : 'danger') . '" aria-hidden="true"></span>' . ($ok ? esc_html__('Connected', 'rabbitloader') : esc_html__('Connection expired', 'rabbitloader')),
             esc_html__('Synced', 'rabbitloader') . ' <span data-rl6-num="last_synced">' . esc_html($last_synced) . '</span>',
         ];
+        $paused = RL6_Status::paused();
+        $bits[] = '<span class="rl6-run-state rl6-run-state--' . ($paused ? 'paused' : 'active') . '">' . ($paused ? esc_html__('Optimization paused', 'rabbitloader') : esc_html__('Optimization active', 'rabbitloader')) . '</span>';
         echo '<p class="rl6-site__status">' . implode(' <span class="rl6-sep" aria-hidden="true">·</span> ', $bits) . '</p>';
         echo '<p id="rl6-sync-progress" class="rl6-status-msg" aria-live="polite"></p></div>';
     }
@@ -499,7 +823,7 @@ final class RL6_Admin
             $out[] = [
                 'level' => 'warning',
 				'title' => $img
-					? __('Image limit reached: your homepage stays optimized; other new images stay on your server. Upgrade to optimize more.', 'rabbitloader')
+					? __('Image limit reached. Existing optimized images stay on the CDN; new images stay on your server. Upgrade to optimize more.', 'rabbitloader')
 					: __('Storage limit reached.', 'rabbitloader'),
 				'text' => $img ? '' : __('New images stay on your server until you upgrade.', 'rabbitloader'),
                 'label' => __('Upgrade', 'rabbitloader'),
@@ -616,60 +940,99 @@ final class RL6_Admin
         echo '</section>';
     }
 
-    /**
-     * Section 5: 3 x 3 optimization cards with working switches.
-     * Without JS each switch is a link to the Optimizations tab form.
-     */
-    private static function render_opt_grid()
+    /** Site-wide controls, row-major in a three-column grid: key => display name. */
+    const SITE_CONTROLS = [
+        'defer_js' => 'Defer JavaScript',
+        'js_combine' => 'Combine JavaScript',
+        'css_combine' => 'Combine CSS',
+        'js_delay' => 'Delay JavaScript',
+        'js_preload' => 'Preload JavaScript',
+        'critical_css' => 'Critical CSS',
+        'js_async' => 'Async JavaScript',
+        'browser_cache' => 'Browser caching',
+        'async_css' => 'Async CSS',
+    ];
+
+    /** Section 5: Site-wide Optimization Controls. Compact name + info tooltip + existing AJAX switch. */
+    private static function render_opt_grid($status)
     {
-        $p = RL6_Settings::prefs();
-        $total = count(self::OPT_CARDS);
-        $active = 0;
-        foreach (array_keys(self::OPT_CARDS) as $key) {
-            if (isset(self::TOGGLES[$key]) && !empty($p[$key])) {
-                $active++;
+        $delivery=RL6_Optimization_Delivery::config();
+        $available=is_array($delivery);
+        $mapping=['defer_js'=>'js_defer','js_delay'=>'js_delay','js_combine'=>'js_combine','js_async'=>'js_async','js_preload'=>'js_preload','css_combine'=>'css_combine','critical_css'=>'critical_css','async_css'=>'async_css'];
+        $paused=!empty($status['paused']);
+        // Availability unchanged: browser caching only when the status endpoint reports it.
+        $cache_available=array_key_exists('browser_cache',$status);
+        $diagnostic=$cache_available?self::browser_cache_diagnostic():null;
+        $cells=[];$active=0;$total=0;
+        foreach(self::SITE_CONTROLS as $key=>$label){
+            $name=__($label,'rabbitloader');
+            if($key==='browser_cache'){
+                $usable=$cache_available;$on=$usable&&!empty($status['browser_cache']);
+                $desc=__(self::OPT_CARDS[$key][1],'rabbitloader');
+                $state_label=__('Verification','rabbitloader');
+                $state=$usable?self::browser_cache_text($diagnostic):__('Not available for this site.','rabbitloader');
+                $dynamic=null; // Verification only changes after a probe; keep the measured text.
+            }else{
+                $usable=$available;$on=$usable&&!empty($delivery['desired'][$mapping[$key]]);
+                $desc=__(self::OPT_CARDS[$key][1],'rabbitloader');
+                $js=in_array($mapping[$key],RL6_Optimization_Delivery::JS_FEATURES,true);
+                $state_label=__('Homepage delivery','rabbitloader');
+                $label_now=RL6_Optimization_Delivery::js_status_label($mapping[$key]);
+                if(!$usable)$state=__('Configuration not available yet','rabbitloader');
+                elseif($label_now!==null)$state=$label_now;
+                else $state=$on?__('Requested on · confirmed per page after analysis','rabbitloader'):__('Off','rabbitloader');
+                $dynamic=[$js?__('Pending analysis','rabbitloader'):__('Requested on · confirmed per page after analysis','rabbitloader'),__('Off','rabbitloader')];
             }
+            if($usable){$total++;if($on)$active++;}
+            $cells[$key]=[$name,$desc,$state_label,$state,$usable,$on,$dynamic];
         }
 
-        echo '<section class="rl6-card rl6-opts" aria-labelledby="rl6-h-opts">';
+        echo '<section class="rl6-card rl6-opts rl6-ctls" aria-labelledby="rl6-h-opts">';
         printf(
-            '<div class="rl6-head rl6-head--end"><div><h2 id="rl6-h-opts" class="rl6-h2">%s</h2><p class="rl6-label"><span data-rl6-active>%s</span> %s</p></div><a class="rl6-more" href="%s">%s</a></div>',
-            esc_html__('Optimizations', 'rabbitloader'),
+            '<div class="rl6-head"><h2 id="rl6-h-opts" class="rl6-h2">%s</h2><p class="rl6-label rl6-ctls__count"><span data-rl6-active>%s</span> %s <span data-rl6-total>%s</span> %s</p></div>',
+            esc_html__('Site-wide Optimization Controls', 'rabbitloader'),
             esc_html(number_format_i18n($active)),
-            esc_html(sprintf(__('of %s active', 'rabbitloader'), number_format_i18n($total))),
-            esc_url(self::tab_url('optimizations')),
-            esc_html__('Manage →', 'rabbitloader')
+            esc_html__('of', 'rabbitloader'),
+            esc_html(number_format_i18n($total)),
+            esc_html__('enabled', 'rabbitloader')
         );
 
-        echo '<div class="rl6-opt-grid">';
-        foreach (self::OPT_CARDS as $key => $card) {
-            $real = isset(self::TOGGLES[$key]);
-            $on = $real && !empty($p[$key]);
-            $name = __($card[0], 'rabbitloader');
-            printf('<div class="rl6-opt%s%s" data-rl6-opt="%s">', $on ? ' is-on' : '', $real ? '' : ' is-soon', esc_attr($key));
-            echo '<div class="rl6-opt__top">';
-            printf('<span class="rl6-ic%s">%s</span>', $real ? '' : ' rl6-ic--off', self::icon($card[2]));
-            if ($real) {
-                printf(
-                    '<a class="rl6-sw" href="%s" role="switch" aria-checked="%s" aria-label="%s" data-key="%s"><span class="rl6-sw__knob" aria-hidden="true"></span></a>',
-                    esc_url(self::tab_url('optimizations') . '#rl6-opt-' . $key),
-                    $on ? 'true' : 'false',
-                    esc_attr($name),
-                    esc_attr($key)
-                );
-            } else {
-                echo '<span class="rl6-pill">' . esc_html__('Coming soon', 'rabbitloader') . '</span>';
-            }
-            echo '</div>';
+        echo '<div class="rl6-ctl-grid">';
+        foreach ($cells as $key => $c) {
+            list($name,$desc,$state_label,$state,$usable,$on,$dynamic)=$c;
+            $id='rl6-ctl-'.$key;
+            printf('<div class="rl6-ctl%s%s" data-rl6-opt="%s">', $on ? ' is-on' : '', $usable ? '' : ' is-unavailable', esc_attr($key));
+            printf('<span class="rl6-ctl__name" id="%s-name">%s</span>', esc_attr($id), esc_html($name));
             printf(
-                '<div><p class="rl6-opt__name">%s</p><p class="rl6-label">%s</p></div>',
-                esc_html($name),
-                esc_html__($card[1], 'rabbitloader')
+                '<button type="button" class="rl6-tip" aria-label="%s" aria-describedby="%s-tip"><span aria-hidden="true">i</span></button>',
+                esc_attr(sprintf(__('About %s', 'rabbitloader'), $name)),
+                esc_attr($id)
+            );
+            printf(
+                '<span class="rl6-tip__text" role="tooltip" id="%s-tip"><span class="rl6-tip__desc">%s</span><span class="rl6-tip__state">%s: <span data-rl6-state%s>%s</span></span></span>',
+                esc_attr($id),
+                esc_html($desc),
+                esc_html($state_label),
+                $dynamic ? ' data-initial="' . ($on ? '1' : '0') . '" data-on="' . esc_attr($dynamic[0]) . '" data-off="' . esc_attr($dynamic[1]) . '"' : '',
+                esc_html($state)
+            );
+            printf(
+                '<button type="button" class="rl6-sw" role="switch" aria-checked="%s" aria-label="%s" data-key="%s"%s><span class="rl6-sw__knob" aria-hidden="true"></span></button>',
+                $on ? 'true' : 'false',
+                esc_attr($name),
+                esc_attr($key),
+                $usable ? '' : ' disabled'
             );
             echo '</div>';
         }
         echo '</div>';
-        echo '<p class="rl6-status-msg" id="rl6-opt-msg" aria-live="polite"></p>';
+
+        if ($cache_available) {
+            echo '<div class="rl6-ctl-footer"><p class="rl6-label"><strong>' . esc_html__('Browser caching', 'rabbitloader') . ':</strong> ' . esc_html(self::browser_cache_text($diagnostic)) . '</p>';
+            if (!empty($status['browser_cache']) && !$paused) self::action_button('rl6_browser_cache_probe', __('Check browser caching', 'rabbitloader'), 'rl6-btn rl6-btn--outline');
+            echo '</div>';
+        }
+        echo '<p class="rl6-status-msg" id="rl6-opt-msg" aria-live="polite">'.($available?'':esc_html__('Optimization configuration is not available yet. Refresh after RabbitLoader reconnects.', 'rabbitloader')).'</p>';
         echo '</section>';
     }
 
@@ -703,10 +1066,10 @@ final class RL6_Admin
         $rows = self::preview_pages();
         echo '<section class="rl6-card rl6-pane" aria-labelledby="rl6-h-pages">';
         printf(
-            '<div class="rl6-head"><h2 id="rl6-h-pages" class="rl6-h2">%s</h2><a class="rl6-more" href="%s">%s</a></div>',
+            '<div class="rl6-head rl6-head--center"><h2 id="rl6-h-pages" class="rl6-h2">%s</h2><a class="rl6-btn rl6-btn--primary rl6-view-all" href="%s">%s</a></div>',
             esc_html__('Pages', 'rabbitloader'),
             esc_url(self::tab_url('pages')),
-            esc_html__('All pages →', 'rabbitloader')
+            esc_html__('View all pages →', 'rabbitloader')
         );
         self::render_page_table($rows, false);
         echo '</section>';
@@ -726,7 +1089,69 @@ final class RL6_Admin
         echo '</div><p class="rl6-label">Queue and failure counts are local observations; quota records are reported by the backend.</p></section>';
     }
 
+    private static function page_categories()
+    {
+        return [
+            ['key'=>'img','label'=>'Images','icon'=>'image','items'=>[
+                ['Image CDN','toggle',['image_cdn']],['Modern formats','toggle',['image_optimization']],['Smart lazy loading','toggle',['lazy_loading']],['Image dimensions','toggle',['image_dimensions']],['Critical images','toggle',['image_preload']],['Background images','fixed',[],'Skipped'],
+            ]],
+            ['key'=>'css','label'=>'CSS','icon'=>'code','items'=>[
+                ['Minify CSS','toggle',['css_minify']],['Combine CSS','toggle',['css_combine']],['Critical CSS','toggle',['critical_css']],['Asynchronous CSS','toggle',['async_css']],['Reduce unused CSS','planned',[]],
+            ]],
+            ['key'=>'js','label'=>'JavaScript','icon'=>'code_square','items'=>[
+                ['Minify JavaScript','toggle',['js_minify']],['Combine JavaScript','toggle',['js_combine']],['Defer JavaScript','toggle',['js_defer']],['Delay JavaScript','toggle',['js_delay']],['Async JavaScript','toggle',['js_async']],['Preload JavaScript','toggle',['js_preload']],
+            ]],
+            ['key'=>'fonts','label'=>'Fonts','icon'=>'type','items'=>[
+                ['Optimize Google Fonts','toggle',['font_optimization']],['Preload critical fonts','planned',[]],['Host fonts locally','planned',[]],
+            ]],
+            ['key'=>'html','label'=>'HTML','icon'=>'document','items'=>[
+                ['Minify HTML','toggle',['html_minify']],['Resource connections','fixed',[],'Auto'],['Secure resource URLs','fixed',[],'Auto'],
+            ]],
+            ['key'=>'cache','label'=>'Caching','icon'=>'database','items'=>[
+                ['Page caching','fixed',[],'Experimental'],['Browser caching','fixed',[],'Limited'],['Edge caching','planned',[]],['Cache warmup','planned',[]],
+            ]],
+        ];
+    }
+
     private static function render_page_table(array $rows, $full = true)
+    {
+        $prefs=RL6_Settings::prefs();$scores=RL6_Performance::results();$categories=self::page_categories();$paused=RL6_Status::paused();$policy=RL6_Optimization_Policy::policy();
+        echo '<div class="rl6-table-wrap"><table class="rl6-pages-table rl6-page-policy-table"><thead><tr><th>Page URL</th><th>Images<br>on CDN</th>';
+        if($full)echo '<th>Mobile<br>Before / After</th><th>Desktop<br>Before / After</th>';
+        foreach($categories as $category)echo '<th>'.esc_html($category['label']).'</th>';
+        if($full)echo '<th>PageSpeed</th>';
+        echo '<th>Actions</th></tr></thead><tbody>';
+        foreach($rows as $r){
+            $path=$r['path'];$j=$scores[$path]??[];$excluded=RL6_Frontend::page_excluded($path);$states=[];
+            foreach($categories as $category){
+                $toggleStates=[];$features=[];$editable=false;
+                foreach($category['items'] as $item)if($item[1]==='toggle')foreach($item[2] as $feature){$state=RL6_Optimization_Policy::page_feature_state($feature,$path,$prefs,$excluded,$paused);$toggleStates[]=$state;$features[]=$feature;$editable=$editable||$state['editable'];}
+                $enabled=false;$known=false;foreach($toggleStates as $state){if($state['enabled']){$enabled=true;$known=true;break;}if($state['state']!=='unavailable')$known=true;}
+                $states[$category['key']]=['enabled'=>$enabled,'known'=>$known,'editable'=>$editable,'features'=>$features,'denied'=>$features&&!array_diff($features,$policy['paths'][$path]??[])];
+            }
+            echo '<tr class="rl6-page-row'.($excluded?' is-excluded':'').'" data-page="'.esc_attr($path).'"><td class="rl6-page-url"><a href="'.esc_url(home_url($path)).'" target="_blank" rel="noopener"><strong>'.esc_html($path).' ↗</strong><small>'.esc_html(wp_parse_url(home_url(),PHP_URL_HOST)).($excluded?' · Excluded':'').'</small></a></td><td>'.esc_html($r['on'].' / '.$r['found']).'</td>';
+            if($full)foreach(['mobile','desktop'] as $device)echo '<td>'.esc_html(($j['scores']['before_'.$device]['score']??'—').' / '.($j['scores']['after_'.$device]['score']??'—')).'</td>';
+            foreach($categories as $category){$state=$states[$category['key']];$mark=$state['known']?($state['enabled']?'✓':'×'):'—';echo '<td><span class="rl6-page-mark'.($state['enabled']?' is-on':($state['known']?' is-off':' is-unknown')).'" data-category-mark="'.esc_attr($category['key']).'" aria-label="'.esc_attr($category['label'].': '.($state['enabled']?'on':($state['known']?'off':'unavailable'))).'">'.esc_html($mark).'</span></td>';}
+            if($full){echo '<td>';if($path==='/'||RL6_Performance::has_key()){echo '<small>'.esc_html(RL6_Performance::status_label($j)).'</small>';RL6_Performance::refresh_form($path);}else echo '<small>API key required</small>';echo '</td>';}
+            echo '<td class="rl6-page-actions"><button type="button" class="rl6-page-icon" data-page-expand aria-expanded="false" aria-label="Expand optimization details" title="Expand optimization details">⌄</button> ';
+            echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'" class="rl6-inline"><input type="hidden" name="action" value="rl6_page_pause"><input type="hidden" name="path" value="'.esc_attr($path).'"><input type="hidden" name="paused" value="'.($excluded?'0':'1').'">';wp_nonce_field('rl6_page_pause');echo '<button class="rl6-page-icon" title="'.esc_attr($excluded?'Include page':'Exclude page').'" aria-label="'.esc_attr($excluded?'Include page':'Exclude page').'">'.($excluded?'↻':'⊘').'</button></form> ';
+            echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'" class="rl6-inline"><input type="hidden" name="action" value="rl6_page_purge"><input type="hidden" name="path" value="'.esc_attr($path).'">';wp_nonce_field('rl6_page_purge');echo '<button class="rl6-page-icon" title="Purge page cache" aria-label="Purge page cache">↻</button></form></td></tr>';
+            echo '<tr class="rl6-page-detail" data-page-detail="'.esc_attr($path).'" hidden><td colspan="'.($full?12:9).'"><div class="rl6-page-groups">';
+            foreach($categories as $category){$categoryState=$states[$category['key']];$features=implode(',',$categoryState['features']);echo '<section class="rl6-page-group" data-category="'.esc_attr($category['key']).'"><div class="rl6-page-group-head"><button type="button" class="rl6-page-group-toggle" data-category-expand aria-expanded="false">'.self::icon($category['icon'],16).'<strong>'.esc_html($category['label']).'</strong><small>'.count($category['items']).' items</small><span aria-hidden="true">⌄</span></button>';
+                $disabled=!$categoryState['editable']||!$categoryState['features'];$desc=$category['label'].' for '.$path;echo '<button type="button" class="rl6-page-switch rl6-page-category-switch" role="switch" data-path="'.esc_attr($path).'" data-features="'.esc_attr($features).'" data-denied="'.($categoryState['denied']?'1':'0').'" aria-checked="'.($categoryState['enabled']?'true':'false').'" aria-label="'.esc_attr($desc).'" title="'.esc_attr($desc).'"'.($disabled?' disabled':'').'><span></span></button></div><ul class="rl6-page-items" hidden>';
+                foreach($category['items'] as $item){echo '<li><span>'.esc_html($item[0]).'</span>';
+                    if($item[1]==='toggle'){$feature=$item[2][0];$state=RL6_Optimization_Policy::page_feature_state($feature,$path,$prefs,$excluded,$paused);$desc=$item[0].' — '.$state['label'];echo '<small class="rl6-page-item-state">'.esc_html($state['label']).'</small><button type="button" class="rl6-page-switch" role="switch" data-path="'.esc_attr($path).'" data-features="'.esc_attr(implode(',',$item[2])).'" data-denied="'.($state['denied']?'1':'0').'" data-site-on="'.($feature==='image_optimization'||$state['state']==='unavailable'?'0':'1').'" data-restorable="'.($feature==='image_optimization'?'1':'0').'" data-state="'.esc_attr($state['state']).'" aria-checked="'.($state['enabled']?'true':'false').'" aria-label="'.esc_attr($desc).'" title="'.esc_attr($desc).'"'.($state['editable']?'':' disabled').'><span></span></button>';
+                    }elseif($item[1]==='planned'){echo '<small>Requires approved plan</small><button type="button" class="rl6-page-switch" role="switch" aria-checked="false" aria-label="'.esc_attr($item[0].': requires approved plan').'" title="This feature remains unavailable until an approved delivery plan exists." disabled><span></span></button>';}
+                    else{echo '<small>'.esc_html($item[3]??'Unavailable').'</small><span class="rl6-page-switch-space"></span>';}
+                    echo '</li>';}
+                echo '</ul></section>';}
+            echo '</div></td></tr>';
+        }
+        if(!$rows)echo '<tr><td colspan="'.($full?12:9).'">No matching pages.</td></tr>';
+        echo '</tbody></table></div><p id="rl6-page-opt-msg" class="rl6-label" role="status" aria-live="polite">Inherited and requested settings are configuration, not proof of verified optimization.</p>';
+    }
+
+    private static function render_legacy_page_table(array $rows, $full = true)
     {
         $prefs = RL6_Settings::prefs();
         $scores = RL6_Performance::results();
@@ -742,17 +1167,17 @@ final class RL6_Admin
             echo '<tr><td><a href="'.esc_url(home_url($path)).'" target="_blank" rel="noopener"><small>'.esc_html(wp_parse_url(home_url(), PHP_URL_HOST)).'</small><strong>'.esc_html($path).' ↗</strong></a>'.($excluded ? '<small>Excluded</small>' : '').'</td><td>'.esc_html($r['on'].' / '.$r['found']).'</td>';
             if ($full) foreach (['mobile','desktop'] as $device) echo '<td>'.esc_html(($j['scores']['before_'.$device]['score']??'—').' / '.($j['scores']['after_'.$device]['score']??'—')).'</td>';
             foreach ($keys as $key=>$label) {
-                $on = !$excluded && !empty($prefs[$key]);
-                if ($key === 'cssbg') $on = $on && !empty($prefs['cdn']);
-                $desc = $label.' — '.($on?'enabled':'disabled').' (inherited; per-page editing coming soon)';
-                echo '<td><button type="button" class="rl6-page-switch" role="switch" aria-checked="'.($on?'true':'false').'" aria-label="'.esc_attr($desc).'" title="'.esc_attr($desc).'" disabled><span></span></button></td>';
+                $feature = array_search($key, RL6_Optimization_Policy::registry(), true);
+                $state = RL6_Optimization_Policy::page_feature_state($feature, $path, $prefs, $excluded);
+                $desc = $label.' — '.$state['label'];
+                echo '<td><button type="button" class="rl6-page-switch" role="switch" data-path="'.esc_attr($path).'" data-feature="'.esc_attr($feature).'" data-denied="'.($state['denied']?'1':'0').'" data-state="'.esc_attr($state['state']).'" aria-checked="'.($state['enabled']?'true':'false').'" aria-label="'.esc_attr($desc).'" title="'.esc_attr($desc).'"'.($state['editable']?'':' disabled').'><span></span></button></td>';
             }
             if ($full) { echo '<td>'; if ($path==='/' || RL6_Performance::has_key()) { echo '<small>'.esc_html(RL6_Performance::status_label($j)).'</small>'; RL6_Performance::refresh_form($path); } else echo '<small>API key required</small>'; echo '</td>'; }
 			echo '<td><form method="post" action="'.esc_url(admin_url('admin-post.php')).'" class="rl6-inline"><input type="hidden" name="action" value="rl6_page_pause"><input type="hidden" name="path" value="'.esc_attr($path).'"><input type="hidden" name="paused" value="'.($excluded?'0':'1').'">'; wp_nonce_field('rl6_page_pause'); echo '<button class="rl6-btn rl6-btn--outline">'.esc_html($excluded?'Resume':'Pause on this page').'</button></form> ';
 			echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'" class="rl6-inline"><input type="hidden" name="action" value="rl6_page_purge"><input type="hidden" name="path" value="'.esc_attr($path).'">'; wp_nonce_field('rl6_page_purge'); echo '<button class="rl6-btn rl6-btn--outline">Purge</button></form></td></tr>';
         }
         if (!$rows) echo '<tr><td colspan="'.($full?13:10).'">No matching pages.</td></tr>';
-        echo '</tbody></table></div><p class="rl6-label">Blue = enabled · Grey = disabled. Inherited settings, not proof of completed optimization. Per-page editing is coming soon.</p>';
+        echo '</tbody></table></div><p id="rl6-page-opt-msg" class="rl6-label" role="status" aria-live="polite">Blue = enabled · Grey = disabled. Inherited settings indicate requested configuration, not proof of completed optimization.</p>';
     }
 
     /** Section 6, right: seven newest uploads plus a "+N" tile. */
@@ -968,8 +1393,17 @@ final class RL6_Admin
         $sum = RL6_Sync::run();
         RL6_Status::clear_cache();
         $status = RL6_Status::get(true);
+        $delivery = null;
+        if (empty($sum['queue_left']) && class_exists('RL6_Optimization_Delivery')) {
+            $delivery_ok = false;
+            // Explicit recovery is available only through this nonce-checked admin action.
+            $repair = isset($_POST['repair_delivery']) && $_POST['repair_delivery'] === '1';
+            try { $delivery_ok = RL6_Optimization_Delivery::sync($status,$repair); } catch (\Throwable $e) { /* Image sync remains independent. */ }
+            $delivery = RL6_Optimization_Delivery::sync_report($status,$delivery_ok);
+        }
         wp_send_json([
             'ok' => true,
+            'optimization_delivery' => $delivery,
             'summary' => $sum,
             'files_on_cdn' => count(RL6_Sync::uploaded_set()),
             'cursor' => (int) get_option(RL6_Sync::CURSOR, 0),
@@ -978,6 +1412,22 @@ final class RL6_Admin
             'images_limit' => isset($status['images_limit']) ? (int) $status['images_limit'] : 0,
             'overview' => self::overview_numbers(),
         ]);
+    }
+
+    /** Authorized manual diagnostic for low-traffic sites; no hosting access required. */
+    public static function browser_cache_probe()
+    {
+        if(!current_user_can('manage_options'))wp_die('Not allowed','',['response'=>403]);
+        check_admin_referer('rl6_browser_cache_probe');
+        if(RL6_Settings::is_connected()){
+            $status=RL6_Status::get(true,true);
+            if(!empty($status['browser_cache'])&&!empty($status['delivery_allowed'])&&empty($status['paused'])){
+                wp_clear_scheduled_hook(RL6_Browser_Cache::CRON);
+                RL6_Browser_Cache::probe();
+                try{RL6_Optimization_Policy::send_snapshot();}catch(\Throwable $e){}
+            }
+        }
+        wp_safe_redirect(self::tab_url('overview'));exit;
     }
 
     /** Overview switch: saves one preference. POST key, value (1/0). */
@@ -993,14 +1443,68 @@ final class RL6_Admin
             wp_send_json(['ok' => false, 'error' => 'bad_key'], 400);
         }
         $raw = isset($_POST['value']) ? sanitize_text_field(wp_unslash($_POST['value'])) : '';
+        if (!in_array($raw, ['0', '1', 'false', 'true', 'off', 'on'], true)) {
+            wp_send_json(['ok' => false, 'error' => 'bad_value'], 400);
+        }
         $value = in_array($raw, ['1', 'true', 'on'], true) ? 1 : 0;
 
+        $advanced=['defer_js'=>'js_defer','js_delay'=>'js_delay','js_combine'=>'js_combine','js_async'=>'js_async','js_preload'=>'js_preload','css_combine'=>'css_combine','critical_css'=>'critical_css','async_css'=>'async_css'];
+        if(isset($advanced[$key])){
+            $config=RL6_Optimization_Delivery::config();
+            if(!is_array($config)){RL6_Status::clear_cache();RL6_Status::get(true,true);$config=RL6_Optimization_Delivery::config();}
+            if(!is_array($config))wp_send_json(['ok'=>false,'error'=>'configuration_not_synced'],409);
+            $res=(new RL6_API())->request('POST','/v2/plugin/optimization-config',['expected_revision'=>$config['revision'],'feature'=>$advanced[$key],'enabled'=>(bool)$value],15);
+            if(is_wp_error($res))wp_send_json(['ok'=>false,'error'=>'api_unreachable'],502);
+            if($res['code']===409){RL6_Status::clear_cache();RL6_Status::get(true,true);wp_send_json(['ok'=>false,'error'=>'optimization_revision_conflict'],409);}
+            if($res['code']!==200)wp_send_json(['ok'=>false,'error'=>$res['body']['error']??'api_rejected'],502);
+            if(!isset($res['body']['config'])||!RL6_Optimization_Delivery::accept_configuration($res['body']['config']))wp_send_json(['ok'=>false,'error'=>'configuration_not_installed'],502);
+            if($key==='defer_js'){$prefs=RL6_Settings::prefs();$prefs[$key]=$value;update_option(RL6_Settings::PREF_OPTION,$prefs);}
+            elseif($key==='js_delay'){update_option(RL6_JS_Delivery::DELAY,$value?'1':'0',false);}
+            elseif(!in_array($key,RL6_Optimization_Delivery::JS_FEATURES,true)){$controls=get_option(RL6_CSS_Delivery::CONTROLS,[]);if(!is_array($controls))$controls=[];$controls[$key]=(bool)$value;update_option(RL6_CSS_Delivery::CONTROLS,$controls,false);}
+            RL6_Status::clear_cache();RL6_Sync::purge_page_caches();
+            $installed=RL6_Optimization_Delivery::config();$desired=[];foreach($advanced as $local=>$remote)$desired[$local]=!empty($installed['desired'][$remote])?1:0;
+            wp_send_json(['ok'=>true,'key'=>$key,'value'=>$desired[$key],'desired'=>$desired,'state'=>$desired[$key]?'pending_analysis':'off']);
+        }
+
+        if (isset(self::API_TOGGLES[$key])) {
+            $res = (new RL6_API())->request('POST', '/v2/plugin/' . self::API_TOGGLES[$key], ['enabled' => (bool)$value], 15);
+            if (is_wp_error($res)) wp_send_json(['ok'=>false,'error'=>'api_unreachable'], 502);
+            if ($res['code'] !== 200) wp_send_json(['ok'=>false,'error'=>'api_rejected'], 502);
+            RL6_Status::clear_cache();
+            $status = RL6_Status::get(true, true);
+            if (!array_key_exists($key,$status) || (bool)$status[$key] !== (bool)$value) wp_send_json(['ok'=>false,'error'=>'pending_refresh'], 503);
+            wp_send_json(['ok'=>true,'key'=>$key,'value'=>$value]);
+        }
         $prefs = RL6_Settings::prefs();
         $prefs[$key] = $value;
         update_option(RL6_Settings::PREF_OPTION, $prefs); // runs the registered sanitize callback
 
         $now = RL6_Settings::prefs();
+        if ((!empty($now[$key])) !== (bool)$value) wp_send_json(['ok'=>false,'error'=>'save_failed'], 500);
+        RL6_Sync::purge_page_caches();
         wp_send_json(['ok' => true, 'key' => $key, 'value' => empty($now[$key]) ? 0 : 1]);
+    }
+
+    public static function ajax_toggle_page_pref()
+    {
+        if (!current_user_can('manage_options')) wp_send_json(['ok'=>false,'error'=>'not_allowed'],403);
+        check_ajax_referer('rl6_toggle_page_pref','nonce');
+        $path=isset($_POST['path'])?sanitize_text_field(wp_unslash($_POST['path'])):'';
+        $rawFeatures=isset($_POST['features'])?sanitize_text_field(wp_unslash($_POST['features'])):(isset($_POST['feature'])?sanitize_key(wp_unslash($_POST['feature'])):'');
+        $features=array_values(array_filter(array_map('sanitize_key',explode(',',$rawFeatures))));
+        $raw=isset($_POST['denied'])?sanitize_text_field(wp_unslash($_POST['denied'])):'';
+        $supported=['image_cdn','image_optimization','lazy_loading','image_dimensions','image_preload','css_minify','js_minify','font_optimization','html_minify','js_defer','js_delay','js_combine','js_async','js_preload','critical_css','async_css'];
+        if(!RL6_Cache_Storage::path_ok($path)||!$features||count($features)>count($supported)||count(array_unique($features))!==count($features)||array_diff($features,$supported)||!in_array($raw,['0','1'],true)) wp_send_json(['ok'=>false,'error'=>'invalid_page_setting'],400);
+        $revision=RL6_Optimization_Policy::remote_revision();
+        if($revision===null) wp_send_json(['ok'=>false,'error'=>'policy_not_synced'],409);
+        $res=(new RL6_API())->request('POST','/v2/plugin/optimization-policy',['expected_revision'=>$revision,'path'=>$path,'features'=>$features,'denied'=>$raw==='1'],15);
+        if(is_wp_error($res)) wp_send_json(['ok'=>false,'error'=>'api_unreachable'],502);
+        if($res['code']===409){RL6_Status::clear_cache();RL6_Status::get(true,true);wp_send_json(['ok'=>false,'error'=>$res['body']['error']??'optimization_revision_conflict'],409);}
+        if($res['code']!==200||!isset($res['body']['policy'])||!RL6_Optimization_Policy::accept_remote_policy($res['body']['policy'])) wp_send_json(['ok'=>false,'error'=>$res['body']['error']??'api_rejected'],502);
+        RL6_Status::clear_cache();
+        RL6_Sync::purge_page_cache(home_url($path));
+        $reported=false;try{$reported=RL6_Optimization_Policy::send_snapshot();}catch(\Throwable $e){}
+        wp_send_json(['ok'=>true,'denied'=>$raw==='1'?1:0,'state'=>$reported?($raw==='1'?'explicit_disabled':'applied'):'pending','reported'=>$reported,'policy'=>$res['body']['policy']]);
     }
 
     private static function render_settings()
@@ -1065,7 +1569,8 @@ final class RL6_Admin
         RL6_Status::clear_cache();
         $sum = RL6_Sync::run();
         RL6_Status::clear_cache();
-        RL6_Status::get(true); // show counts that include this run's uploads
+        $status=RL6_Status::get(true); // show counts that include this run's uploads
+        if(class_exists('RL6_Optimization_Delivery')){try{RL6_Optimization_Delivery::sync($status);}catch(\Throwable $e){}}
         if (!empty($sum['stopped'])) {
             self::back(sprintf(__('Sync stopped: %s', 'rabbitloader'), $sum['stopped']));
         }
@@ -1247,7 +1752,9 @@ final class RL6_Admin
         }
         $res = wp_remote_get(RL6_Settings::api_base() . '/v2/plugin/connection', [
             'timeout' => 15, 'redirection' => 0,
-            'headers' => ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json'],
+            'headers' => ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json',
+                'X-RL-Site-Host' => (string) wp_parse_url(home_url('/'), PHP_URL_HOST),
+                'X-RL-Plugin-Version' => RL6_VERSION],
         ]);
         if (is_wp_error($res) || (int)wp_remote_retrieve_response_code($res) !== 200) {
             wp_send_json(['result' => false, 'message' => 'Could not verify the new RabbitLoader connection. Try again.'], 502);
@@ -1256,6 +1763,8 @@ final class RL6_Admin
         if (!is_array($info) || empty($info['native']) || ($info['did'] ?? '') !== $did || self::host_of('https://' . ($info['host'] ?? '')) !== self::host_of(home_url())) {
             wp_send_json(['result' => false, 'message' => 'RabbitLoader returned a connection for another site.'], 400);
         }
+        $renewed = trim((string) wp_remote_retrieve_header($res, 'x-rl-new-token'));
+        if ($renewed !== '' && strlen($renewed) <= 4096) { $token = $renewed; }
         if (!RL6_Settings::save_connection($token, $did)) {
             wp_send_json(['result' => false, 'message' => 'Could not save the connection.'], 500);
         }
